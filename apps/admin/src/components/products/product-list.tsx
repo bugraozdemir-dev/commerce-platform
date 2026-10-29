@@ -128,12 +128,17 @@ export function ProductList() {
                      {data.items.map((p) => (
                         <TableRow key={p.id}>
                            <TableCell className="font-medium">
-                              {p.name}
+                              <Link
+                                 href={`/products/${p.id}`}
+                                 className="hover:underline"
+                              >
+                                 {p.name}
+                              </Link>
                            </TableCell>
                            <TableCell className="font-mono text-xs">
                               {p.slug}
                            </TableCell>
-                           <TableCell>{p.brandName ?? "—"}</TableCell>
+                           <TableCell>{p.brand ?? "—"}</TableCell>
                            <TableCell>
                               <Badge variant={statusVariants[p.status]}>
                                  {statusLabels[p.status]}

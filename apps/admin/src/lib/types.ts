@@ -16,15 +16,61 @@ export type Warehouse = {
    active: boolean;
 };
 
+export type VariantStatus = "ACTIVE" | "INACTIVE";
+
+export type Variant = {
+   id: string;
+   productId: string;
+   sku: string;
+   name: string;
+   attributes: Record<string, string>;
+   priceMinor: number;
+   compareAtPriceMinor: number | null;
+   currency: string;
+   taxRatePercent: number;
+   barcode: string | null;
+   weightGrams: number | null;
+   status: VariantStatus;
+};
+
 export type ProductStatus = "DRAFT" | "ACTIVE" | "ARCHIVED";
 
 export type ProductSummary = {
    id: string;
    name: string;
    slug: string;
-   brandName: string | null;
+   brand: string | null;
    status: ProductStatus;
    createdAt: string;
+};
+
+export type ProductDetail = {
+   id: string;
+   name: string;
+   slug: string;
+   description: string | null;
+   brandId: string | null;
+   brandName: string | null;
+   status: ProductStatus;
+   categoryIds: string[];
+   variants: Variant[];
+   createdAt: string;
+};
+
+export type StockLevel = {
+   warehouseId: string;
+   warehouseCode: string;
+   warehouseName: string;
+   onHand: number;
+   reserved: number;
+   available: number;
+};
+
+export type StockAdjustmentResult = {
+   inventoryItemId: string;
+   onHand: number;
+   reserved: number;
+   available: number;
 };
 
 export type Brand = {

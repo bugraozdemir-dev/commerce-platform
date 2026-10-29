@@ -72,7 +72,7 @@ export function BrandSelect({
          >
             <option value="">Marka yok</option>
             {brands
-               .filter((b) => b.active)
+               .filter((b) => b.active || b.id === value)
                .map((b) => (
                   <option key={b.id} value={b.id}>
                      {b.name}

@@ -14,3 +14,12 @@ export function formatMinor(minor: number): string {
       currency: "TRY",
    }).format(minor / 100);
 }
+
+// 19990 -> "199,90", 20000 -> "200". Yalnızca tam sayı bölme/mod; ondalık sayı (float) yok.
+export function minorToLiraInput(minor: number): string {
+   const lira = Math.floor(minor / 100);
+   const kurus = minor % 100;
+   return kurus === 0
+      ? String(lira)
+      : `${lira},${String(kurus).padStart(2, "0")}`;
+}

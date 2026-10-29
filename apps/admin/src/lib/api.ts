@@ -21,6 +21,7 @@ function readCookie(name: string): string | undefined {
 // Yazma isteklerinde (POST/PUT/...) CSRF token şart. Cookie yoksa backend'den bir tane ister.
 async function csrfToken(): Promise<string> {
    let token = readCookie("XSRF-TOKEN");
+   debugger;
    if (!token) {
       await fetch("/api/v1/admin/auth/csrf", { credentials: "same-origin" });
       token = readCookie("XSRF-TOKEN");

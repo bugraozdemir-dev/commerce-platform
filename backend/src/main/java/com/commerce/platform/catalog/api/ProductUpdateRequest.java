@@ -12,6 +12,6 @@ public record ProductUpdateRequest(
     @NotBlank @Size(max = 300) String name,
     @NotBlank @Size(max = 300) @Pattern(regexp = "^[a-z0-9]+(?:-[a-z0-9]+)*$", message = "slug küçük harf, rakam ve tire içermeli") String slug,
     @Size(max = 10000) String description,
-    @Size(max = 200) UUID brandId,
+    UUID brandId,
     @NotNull ProductStatus status,
     @Size(max = 50) Set<UUID> categoryIds) {}
