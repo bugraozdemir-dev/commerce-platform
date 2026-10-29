@@ -30,8 +30,8 @@ public class Product {
     private String slug;
     @Column(length = 10000)
     private String description;
-    @Column(length = 200)
-    private String brand;
+    @Column(name = "brand_id")
+    private UUID brandId;
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private ProductStatus status;
@@ -48,17 +48,17 @@ public class Product {
 
     protected Product() {}
 
-    public Product(String name, String slug, String description, String brand) {
+    public Product(String name, String slug, String description, UUID brandId) {
         this.id = UUID.randomUUID();
         this.status = ProductStatus.DRAFT;
-        update(name, slug, description, brand, ProductStatus.DRAFT);
+        update(name, slug, description, brandId, ProductStatus.DRAFT);
     }
 
-    public void update(String name, String slug, String description, String brand, ProductStatus status) {
+    public void update(String name, String slug, String description, UUID brandId, ProductStatus status) {
         this.name = name;
         this.slug = slug;
         this.description = description;
-        this.brand = brand;
+        this.brandId = brandId;
         this.status = status;
     }
 
@@ -76,7 +76,7 @@ public class Product {
     public String getName() { return name; }
     public String getSlug() { return slug; }
     public String getDescription() { return description; }
-    public String getBrand() { return brand; }
+    public UUID getBrandId() { return brandId; }
     public ProductStatus getStatus() { return status; }
     public Set<UUID> getCategoryIds() { return categoryIds; }
     public Instant getCreatedAt() { return createdAt; }

@@ -2,51 +2,34 @@ package com.commerce.platform.catalog.application;
 
 import com.commerce.platform.admin.AdminAuditService;
 import com.commerce.platform.admin.AdminPrincipal;
-import com.commerce.platform.catalog.api.CategoryRequest;
-import com.commerce.platform.catalog.api.CategoryResponse;
-import com.commerce.platform.catalog.api.ProductCreateRequest;
-import com.commerce.platform.catalog.api.ProductResponse;
-import com.commerce.platform.catalog.api.ProductSummary;
-import com.commerce.platform.catalog.api.ProductUpdateRequest;
-import com.commerce.platform.catalog.api.VariantRequest;
-import com.commerce.platform.catalog.api.VariantResponse;
-import com.commerce.platform.catalog.api.VariantUpdateRequest;
-import com.commerce.platform.catalog.domain.Category;
-import com.commerce.platform.catalog.domain.CategoryRepository;
-import com.commerce.platform.catalog.domain.Product;
-import com.commerce.platform.catalog.domain.ProductRepository;
-import com.commerce.platform.catalog.domain.ProductStatus;
-import com.commerce.platform.catalog.domain.ProductVariant;
-import com.commerce.platform.catalog.domain.ProductVariantRepository;
-import com.commerce.platform.catalog.domain.VariantStatus;
+import com.commerce.platform.catalog.api.*;
+import com.commerce.platform.catalog.domain.*;
 import com.commerce.platform.shared.ApiException;
 import com.commerce.platform.shared.PageResponse;
 import jakarta.persistence.criteria.Predicate;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.*;
+import java.util.stream.Collectors;
+
 @Service
 @Transactional
 public class CatalogAdminService {
 
     private final CategoryRepository categories;
+    private final BrandRepository brands;
     private final ProductRepository products;
     private final ProductVariantRepository variants;
     private final AdminAuditService audit;
 
-    CatalogAdminService(CategoryRepository categories, ProductRepository products,
+    CatalogAdminService(CategoryRepository categories, BrandRepository brands, ProductRepository products,
                         ProductVariantRepository variants, AdminAuditService audit) {
         this.categories = categories;
+        this.brands = brands;
         this.products = products;
         this.variants = variants;
         this.audit = audit;
@@ -112,8 +95,10 @@ public class CatalogAdminService {
             ensureComparePrice(v.priceMinor(), v.compareAtPriceMinor());
         }
         ensureCategoriesExist(r.categoryIds());
+        ensureBrandUsable(r.brandId(), null);
 
-        Product p = new Product(r.name().trim(), r.slug(), r.description(), r.brand());
+        Product p = new Product(r.name().trim(), r.slug(), r.description(), r.brandId());
+
         p.replaceCategories(r.categoryIds());
         p = products.save(p);
         List<ProductVariant> saved = new ArrayList<>();
@@ -141,8 +126,11 @@ public class CatalogAdminService {
         };
         PageRequest pr = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100),
             Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id")));
-        return PageResponse.of(products.findAll(spec, pr), p ->
-            new ProductSummary(p.getId(), p.getName(), p.getSlug(), p.getBrand(), p.getStatus().name(), p.getCreatedAt()));
+        var pageList = products.findAll(spec, pr);
+        Map<UUID, String> names = brandNames(pageList.getContent().stream().map(Product::getBrandId).toList());
+        return PageResponse.of(pageList, p ->
+            new ProductSummary(p.getId(), p.getName(), p.getSlug(), names.get(p.getBrandId()),
+                p.getStatus().name(), p.getCreatedAt()));
     }
 
     @Transactional(readOnly = true)
@@ -160,8 +148,10 @@ public class CatalogAdminService {
             throw ApiException.badRequest("NO_ACTIVE_VARIANT", "Yayınlamak için en az bir aktif varyant gerekli.");
         }
         ensureCategoriesExist(r.categoryIds());
+        ensureBrandUsable(r.brandId(), p.getBrandId());
         ProductStatus before = p.getStatus();
-        p.update(r.name().trim(), r.slug(), r.description(), r.brand(), r.status());
+        p.update(r.name().trim(), r.slug(), r.description(), r.brandId(), r.status());
+
         p.replaceCategories(r.categoryIds());
         products.save(p);
         audit.record(admin, "PRODUCT_UPDATED", "PRODUCT", id.toString(),
@@ -198,7 +188,6 @@ public class CatalogAdminService {
             throw ApiException.conflict("SKU_TAKEN", "Bu SKU zaten kullanılıyor: " + sku);
         }
     }
-
     private static void ensureComparePrice(long price, Long compareAt) {
         if (compareAt != null && compareAt <= price) {
             throw ApiException.badRequest("INVALID_COMPARE_PRICE", "Karşılaştırma fiyatı satış fiyatından büyük olmalı.");
@@ -209,6 +198,29 @@ public class CatalogAdminService {
         if (ids != null && !ids.isEmpty() && categories.findAllById(ids).size() != ids.size()) {
             throw ApiException.badRequest("CATEGORY_NOT_FOUND", "Kategori listesinde bulunamayan kayıt var.");
         }
+    }
+
+    /** Yeni atanan marka mevcut ve aktif olmalı; ürünün zaten sahip olduğu marka pasife çekilse de korunur. */
+    private void ensureBrandUsable(UUID brandId, UUID currentBrandId) {
+        if (brandId == null || brandId.equals(currentBrandId)) {
+            return;
+        }
+        Brand b = brands.findById(brandId)
+            .orElseThrow(() -> ApiException.badRequest("BRAND_NOT_FOUND", "Marka bulunamadı."));
+        if (!b.isActive()) {
+            throw ApiException.badRequest("BRAND_INACTIVE", "Pasif marka seçilemez.");
+        }
+    }
+
+    private Map<UUID, String> brandNames(List<UUID> ids) {
+        Map<UUID, String> names = new HashMap<>();
+        Set<UUID> unique = ids.stream().filter(Objects::nonNull).collect(Collectors.toSet());
+        if (!unique.isEmpty()) {
+            for (Brand b : brands.findAllById(unique)) {
+                names.put(b.getId(), b.getName());
+            }
+        }
+        return names;
     }
 
     private static ProductVariant newVariant(UUID productId, VariantRequest v) {
@@ -226,8 +238,10 @@ public class CatalogAdminService {
             v.getBarcode(), v.getWeightGrams(), v.getStatus().name());
     }
 
-    private static ProductResponse toResponse(Product p, List<ProductVariant> vs) {
-        return new ProductResponse(p.getId(), p.getName(), p.getSlug(), p.getDescription(), p.getBrand(),
+    private ProductResponse toResponse(Product p, List<ProductVariant> vs) {
+        String brandName = p.getBrandId() == null ? null
+            : brands.findById(p.getBrandId()).map(Brand::getName).orElse(null);
+        return new ProductResponse(p.getId(), p.getName(), p.getSlug(), p.getDescription(), p.getBrandId(), brandName,
             p.getStatus().name(), new HashSet<>(p.getCategoryIds()),
             vs.stream().map(CatalogAdminService::toResponse).toList(), p.getCreatedAt());
     }
