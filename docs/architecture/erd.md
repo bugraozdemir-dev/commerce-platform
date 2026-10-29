@@ -27,6 +27,7 @@ erDiagram
     ORDERS ||--o{ SHIPMENTS : fulfilled_by
     SHIPMENTS ||--o{ SHIPMENT_ITEMS : contains
     ORDER_ITEMS ||--o{ SHIPMENT_ITEMS : shipped_as
+    ADMIN_USERS ||--o{ ADMIN_AUDIT_LOG : writes
     STORE_SETTINGS {
         uuid id PK
         string store_name

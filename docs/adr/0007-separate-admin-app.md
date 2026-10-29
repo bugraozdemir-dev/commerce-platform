@@ -9,7 +9,7 @@ kuralları yalnızca admin'e uygulanabilir.
 
 Güvenlik tasarımı:
 - Backend'de admin için **ayrı SecurityFilterChain** (`/api/v1/admin/**`), ayrı rol/yetki politikası (RBAC), MFA'ya genişletilebilir.
-- **Ayrı oturum cookie'si** (farklı ad, host-only, yalnızca admin alt alanı); müşteri oturumu admin yetkisi veremez ve tersi.
+- **Ayrı oturum:** admin cookie'si (`ADMIN_SESSION`) host-only ve yalnızca admin alt alanında; admin zinciri yalnızca `ROLE_ADMIN` taşıyan `AdminPrincipal`'ı kabul eder, müşteri kimliği admin yetkisi veremez. Cookie adı ayrımının müşteri oturumlarıyla birlikte netleşmesi Faz 2'de (ADR-0008).
 - Cookie/CSRF/CORS'u basit tutmak için admin uygulaması API'yi kendi Next.js reverse proxy'si (`/api/*`) üzerinden çağırır (ADR-0005 ile aynı yaklaşım).
 - Admin uçları audit log yazar (Faz 1'de başlar).
 - Ortak kod ihtiyacı (UI bileşenleri, OpenAPI'den üretilen TS client): `packages/` altında, **gerçekten ihtiyaç doğunca** eklenir

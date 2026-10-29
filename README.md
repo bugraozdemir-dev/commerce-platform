@@ -20,6 +20,25 @@ curl localhost:8080/actuator/health      # {"status":"UP"}
 ```
 > pom.xml'deki Boot/Modulith patch sürümlerini ilk build öncesi start.spring.io'dan doğrula (ADR-0003).
 
+### Admin girişini denemek (Faz 1a)
+```bash
+export ADMIN_BOOTSTRAP_EMAIL=owner@example.com
+export ADMIN_BOOTSTRAP_PASSWORD='en-az-12-karakterlik-bir-parola'
+./mvnw spring-boot:run -Dspring-boot.run.profiles=dev     # dev: OpenAPI şeması /v3/api-docs açık
+
+curl -s -c jar.txt localhost:8080/api/v1/admin/auth/csrf
+TOKEN=$(grep XSRF-TOKEN jar.txt | awk '{print $7}')
+curl -i -b jar.txt -c jar.txt -H "X-XSRF-TOKEN: $TOKEN" -H 'Content-Type: application/json' \
+  -d "{\"email\":\"$ADMIN_BOOTSTRAP_EMAIL\",\"password\":\"$ADMIN_BOOTSTRAP_PASSWORD\"}" \
+  localhost:8080/api/v1/admin/auth/login
+curl -b jar.txt localhost:8080/api/v1/admin/auth/me
+```
+Production'da `SECURE_COOKIES=true`. Ayrıntı: `docs/adr/0008-admin-auth.md`.
+
+### Yerel veritabanı
+Compose, PostgreSQL'i **5433** portunda açar (Mac'te yerel PostgreSQL genelde 5432'yi tutar). Uygulamanın varsayılanı da 5433 ve
+kullanıcı/parola `commerce`/`commerce`; `.env.example` ile uyumlu. Farklı bir parola kullanırsanız `DB_PASSWORD` verin.
+
 ## 2) Storefront
 ```bash
 bash scripts/bootstrap-storefront.sh     # create-next-app + shadcn/ui + bağımlılıklar
