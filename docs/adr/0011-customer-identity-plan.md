@@ -12,7 +12,7 @@ Durum: Kabul edildi (taslak; alt adımlarda kesinleşir)
 - Çerez adları: `ADMIN_SESSION` (yalnızca /api/v1/admin/**), `CUSTOMER_SESSION` (diğer her yol).
   Yol bazlı seçim tek bir CookieSerializer'da yapılır; bir çerez diğer tarafın yolunda hiç okunmaz.
 - Müşteri oturumu 7 gün boşta kalma süresi, admin 30 dakika.
-- Şifre: en az 10, en çok 128 karakter; bileşim kuralı yok (NIST yaklaşımı). Sızdırılmış şifre listesi kontrolü sonraya.
+- Şifre: en az 10 karakter, en çok 72 bayt (bcrypt sınırı; Türkçe harfler 2 bayt sayılır); bileşim kuralı yok (NIST yaklaşımı). Sızdırılmış şifre listesi kontrolü sonraya.
 - E-posta doğrulaması 2c'ye kadar yok; kayıt olan hesap doğrulanmamış sayılır. Ödeme adımında doğrulama şartı koyulup
   konmayacağı Faz 3'te kararlaştırılır.
 - Kayıtta var olan e-posta için şimdilik 409 döner (kullanıcı keşfi riski var). E-posta doğrulaması gelince

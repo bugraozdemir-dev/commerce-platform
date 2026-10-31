@@ -28,6 +28,9 @@ app:
     bootstrap:
       email: ${ADMIN_BOOTSTRAP_EMAIL:}        # yalnızca admin_users boşsa ilk OWNER'ı oluşturur
       password: ${ADMIN_BOOTSTRAP_PASSWORD:}  # min 12 karakter
+  legal:
+    terms-version: ${TERMS_VERSION:draft-1}                  # YER TUTUCU: gerçek metin sürümünü hukuk onayından sonra yazın
+    marketing-version: ${MARKETING_CONSENT_VERSION:draft-1}
 
 springdoc:
   api-docs:
