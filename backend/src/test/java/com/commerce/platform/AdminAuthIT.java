@@ -134,4 +134,13 @@ class AdminAuthIT {
         Integer sessions = jdbc.queryForObject("select count(*) from spring_session", Integer.class);
         assertThat(sessions).isGreaterThanOrEqualTo(1);
     }
+
+    @Test
+    void garbageSessionCookieIsIgnoredNotAnError() throws Exception {
+        // "AAAAAAAA" base64 olarak çözülünce sıfır baytları verir (eski/bozuk çerezi taklit eder)
+        Cookie garbage = new Cookie("ADMIN_SESSION", "AAAAAAAA");
+        mvc.perform(get("/api/v1/admin/auth/me").cookie(garbage)).andExpect(status().isUnauthorized());
+        // Bozuk bir çerez, geçerli bir girişi engellememeli:
+        mvc.perform(loginRequest(email, PASSWORD).cookie(garbage)).andExpect(status().isOk());
+    }
 }
