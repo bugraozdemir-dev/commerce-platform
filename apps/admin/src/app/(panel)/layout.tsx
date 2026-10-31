@@ -51,6 +51,12 @@ async function AuthenticatedShell({ children }: { children: React.ReactNode }) {
                      <Link href="/products" className="hover:underline">
                         Ürünler
                      </Link>
+                     <Link href="/categories" className="hover:underline">
+                        Kategoriler
+                     </Link>
+                     <Link href="/brands" className="hover:underline">
+                        Markalar
+                     </Link>
                   </nav>
                </div>
                <div className="flex items-center gap-4">

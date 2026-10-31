@@ -1,13 +1,12 @@
 package com.commerce.platform.catalog.domain;
 
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
-import org.springframework.data.jpa.repository.Modifying;
-import org.springframework.data.jpa.repository.Query;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.*;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface ProductRepository extends JpaRepository<Product, UUID>, JpaSpecificationExecutor<Product> {
@@ -23,4 +22,9 @@ public interface ProductRepository extends JpaRepository<Product, UUID>, JpaSpec
     @Modifying
     @Query("update Product p set p.brandId = :target, p.updatedAt = :now where p.brandId = :source")
     int moveBrand(@Param("source") UUID source, @Param("target") UUID target, @Param("now") Instant now);
+
+    /** Satır kilidiyle okur: aynı ürünü değiştiren eşzamanlı işlemler sıraya girer. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Product p where p.id = :id")
+    Optional<Product> findForUpdate(@Param("id") UUID id);
 }

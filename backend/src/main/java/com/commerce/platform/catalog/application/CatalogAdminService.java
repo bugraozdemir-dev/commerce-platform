@@ -174,6 +174,16 @@ public class CatalogAdminService {
         ProductVariant v = variants.findById(variantId).orElseThrow(() -> ApiException.notFound("Varyant"));
         ensureComparePrice(r.priceMinor(), r.compareAtPriceMinor());
         long priceBefore = v.getPriceMinor();
+
+        if (r.status() == VariantStatus.INACTIVE && v.getStatus() == VariantStatus.ACTIVE) {
+            // Ürün satırını kilitle: iki eşzamanlı pasifleştirme son aktif varyantı birlikte kapatamasın.
+            Product p = products.findForUpdate(v.getProductId()).orElseThrow(() -> ApiException.notFound("Ürün"));
+            if (p.getStatus() == ProductStatus.ACTIVE
+                && variants.countByProductIdAndStatus(p.getId(), VariantStatus.ACTIVE) <= 1) {
+                throw ApiException.badRequest("LAST_ACTIVE_VARIANT",
+                    "Yayındaki ürünün son aktif varyantı pasife alınamaz. Önce ürünü taslağa alın.");
+            }
+        }
         v.update(r.name().trim(), r.attributes(), r.priceMinor(), r.compareAtPriceMinor(), r.taxRatePercent(),
             r.barcode(), r.weightGrams(), r.status());
         variants.save(v);

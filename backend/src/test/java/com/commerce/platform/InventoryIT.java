@@ -1,14 +1,5 @@
 package com.commerce.platform;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
 import com.commerce.platform.admin.AdminPrincipal;
 import com.commerce.platform.admin.domain.AdminRole;
 import com.commerce.platform.admin.domain.AdminUser;
@@ -22,15 +13,6 @@ import com.commerce.platform.inventory.domain.StockAdjustmentReason;
 import com.commerce.platform.inventory.domain.Warehouse;
 import com.commerce.platform.inventory.domain.WarehouseRepository;
 import com.commerce.platform.shared.ApiException;
-import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,6 +24,25 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -182,5 +183,14 @@ class InventoryIT {
         mvc.perform(post("/api/v1/admin/inventory/adjustments").with(user(admin)).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(body))
             .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void reasonMustMatchDirection() {
+        assertThatThrownBy(() -> stock.adjust(admin, variantId, warehouseId, 5, StockAdjustmentReason.DAMAGED, null))
+            .isInstanceOf(ApiException.class)
+            .extracting(e -> ((ApiException) e).code()).isEqualTo("REASON_SIGN_MISMATCH");
+        assertThatThrownBy(() -> stock.adjust(admin, variantId, warehouseId, -1, StockAdjustmentReason.RECEIVED, null))
+            .isInstanceOf(ApiException.class);
     }
 }

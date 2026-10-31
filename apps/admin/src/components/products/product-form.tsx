@@ -14,6 +14,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BrandSelect } from "../brands/brand-select";
+import { CategoryPicker } from "@/components/categories/category-picker";
+
 const variantSchema = z.object({
    sku: z
       .string()
@@ -63,6 +65,7 @@ const schema = z
          )
          .max(300),
       brandId: z.string(),
+      categoryIds: z.array(z.string()),
       description: z.string().max(10000, "En fazla 10000 karakter"),
       variants: z.array(variantSchema).min(1, "En az bir varyant gerekli"),
    })
@@ -121,6 +124,7 @@ export function ProductForm() {
          name: "",
          slug: "",
          brandId: "",
+         categoryIds: [],
          description: "",
          variants: [emptyVariant],
       },
@@ -133,6 +137,7 @@ export function ProductForm() {
    // Slug, kullanıcı elle değiştirene kadar addan otomatik üretilir.
    const nameValue = useWatch({ control, name: "name" });
    const brandId = useWatch({ control, name: "brandId" });
+   const categoryIds = useWatch({ control, name: "categoryIds" });
    useEffect(() => {
       if (!dirtyFields.slug) setValue("slug", slugify(nameValue ?? ""));
    }, [nameValue, dirtyFields.slug, setValue]);
@@ -146,7 +151,7 @@ export function ProductForm() {
                slug: v.slug,
                brandId: v.brandId.trim() || null,
                description: v.description.trim() || null,
-               categoryIds: [],
+               categoryIds: v.categoryIds,
                variants: v.variants.map((x) => ({
                   sku: x.sku.trim(),
                   name: x.name.trim(),
@@ -238,6 +243,15 @@ export function ProductForm() {
                      value={brandId ?? ""}
                      onChange={(v) =>
                         setValue("brandId", v, { shouldDirty: true })
+                     }
+                  />
+               </div>
+               <div className="space-y-2">
+                  <Label>Kategoriler</Label>
+                  <CategoryPicker
+                     value={categoryIds ?? []}
+                     onChange={(ids) =>
+                        setValue("categoryIds", ids, { shouldDirty: true })
                      }
                   />
                </div>

@@ -7,12 +7,13 @@ import com.commerce.platform.inventory.domain.StockAdjustmentReason;
 import com.commerce.platform.inventory.domain.Warehouse;
 import com.commerce.platform.inventory.domain.WarehouseRepository;
 import com.commerce.platform.shared.ApiException;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 /**
  * Stok değişiklikleri tek atomik koşullu UPDATE ile yapılır (satır kilidi): eşzamanlı isteklerde
@@ -58,6 +59,12 @@ public class StockService {
         if (delta == 0) {
             throw ApiException.badRequest("ZERO_DELTA", "Miktar değişimi 0 olamaz.");
         }
+
+        if (!reason.allows(delta)) {
+            throw ApiException.badRequest("REASON_SIGN_MISMATCH",
+                delta > 0 ? "Bu neden stok artışı için kullanılamaz." : "Bu neden stok düşüşü için kullanılamaz.");
+        }
+
         Warehouse warehouse = warehouses.findById(warehouseId).orElseThrow(() -> ApiException.notFound("Depo"));
         if (!warehouse.isActive()) {
             throw ApiException.badRequest("WAREHOUSE_INACTIVE", "Pasif depoda stok işlemi yapılamaz.");

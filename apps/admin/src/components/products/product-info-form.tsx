@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { CategoryPicker } from "@/components/categories/category-picker";
 
 const schema = z.object({
    name: z
@@ -24,6 +25,7 @@ const schema = z.object({
       .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Küçük harf, rakam ve tire içermeli")
       .max(300),
    brandId: z.string(),
+   categoryIds: z.array(z.string()),
    description: z.string().max(10000, "En fazla 10000 karakter"),
    status: z.enum(["DRAFT", "ACTIVE", "ARCHIVED"]),
 });
@@ -47,12 +49,13 @@ export function ProductInfoForm({ product }: { product: ProductDetail }) {
          name: product.name,
          slug: product.slug,
          brandId: product.brandId ?? "",
+         categoryIds: product.categoryIds,
          description: product.description ?? "",
          status: product.status,
       },
    });
    const brandId = useWatch({ control, name: "brandId" });
-
+   const categoryIds = useWatch({ control, name: "categoryIds" });
    const mutation = useMutation({
       mutationFn: (v: FormValues) =>
          api<ProductDetail>(`/catalog/products/${product.id}`, {
@@ -63,8 +66,7 @@ export function ProductInfoForm({ product }: { product: ProductDetail }) {
                description: v.description.trim() || null,
                brandId: v.brandId || null,
                status: v.status,
-               // Kategori ekranı henüz yok: mevcut bağlantıları aynen geri gönder, yoksa silinirler.
-               categoryIds: product.categoryIds,
+               categoryIds: v.categoryIds,
             },
          }),
       onSuccess: (updated) => {
@@ -136,6 +138,16 @@ export function ProductInfoForm({ product }: { product: ProductDetail }) {
                      value={brandId ?? ""}
                      onChange={(v) => {
                         setValue("brandId", v, { shouldDirty: true });
+                        setSaved(false);
+                     }}
+                  />
+               </div>
+               <div className="space-y-2">
+                  <Label>Kategoriler</Label>
+                  <CategoryPicker
+                     value={categoryIds ?? []}
+                     onChange={(ids) => {
+                        setValue("categoryIds", ids, { shouldDirty: true });
                         setSaved(false);
                      }}
                   />

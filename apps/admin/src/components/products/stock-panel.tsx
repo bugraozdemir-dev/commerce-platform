@@ -133,8 +133,12 @@ export function StockPanel({ variant }: { variant: Variant }) {
       onError: (e) => {
          if (!(e instanceof ApiError))
             return setFormError("Bağlantı hatası. Lütfen tekrar deneyin.");
-         if (e.code === "INSUFFICIENT_STOCK")
+         if (
+            e.code === "INSUFFICIENT_STOCK" ||
+            e.code === "REASON_SIGN_MISMATCH"
+         ) {
             return setError("delta", { message: e.message });
+         }
          setFormError(e.message);
       },
    });

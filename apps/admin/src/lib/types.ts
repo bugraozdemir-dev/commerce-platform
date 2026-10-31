@@ -80,3 +80,12 @@ export type Brand = {
    active: boolean;
    productCount: number;
 };
+
+export type Category = {
+   id: string;
+   name: string;
+   slug: string;
+   parentId: string | null;
+   sortOrder: number;
+   active: boolean;
+};

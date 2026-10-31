@@ -4,6 +4,7 @@ import com.commerce.platform.admin.AdminPrincipal;
 import com.commerce.platform.admin.domain.AdminRole;
 import com.commerce.platform.admin.domain.AdminUser;
 import com.commerce.platform.admin.domain.AdminUserRepository;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -157,5 +158,33 @@ class CatalogAdminIT {
     @Test
     void unauthenticatedIs401() throws Exception {
         mvc.perform(get("/api/v1/admin/catalog/products")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void lastActiveVariantOfPublishedProductCannotBeDeactivated() throws Exception {
+        MvcResult created = createProduct("son-" + suffix, "LAST-" + suffix);
+        JsonNode node = json.readTree(created.getResponse().getContentAsString());
+        String productId = node.get("id").asText();
+        String variantId = node.get("variants").get(0).get("id").asText();
+
+        mvc.perform(put("/api/v1/admin/catalog/products/" + productId).with(user(owner)).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Test Tişört\",\"slug\":\"son-" + suffix + "\",\"status\":\"ACTIVE\",\"categoryIds\":[]}"))
+            .andExpect(status().isOk());
+
+        String deactivate = "{\"name\":\"V\",\"attributes\":{},\"priceMinor\":19990,\"taxRatePercent\":20,\"status\":\"INACTIVE\"}";
+        mvc.perform(put("/api/v1/admin/catalog/variants/" + variantId).with(user(owner)).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(deactivate))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("LAST_ACTIVE_VARIANT"));
+
+        // İkinci aktif varyant eklenince ilkini pasife almak serbest.
+        mvc.perform(post("/api/v1/admin/catalog/products/" + productId + "/variants").with(user(owner)).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"sku\":\"LAST2-" + suffix + "\",\"name\":\"V2\",\"priceMinor\":1000,\"taxRatePercent\":20}"))
+            .andExpect(status().isCreated());
+        mvc.perform(put("/api/v1/admin/catalog/variants/" + variantId).with(user(owner)).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(deactivate))
+            .andExpect(status().isOk());
     }
 }
