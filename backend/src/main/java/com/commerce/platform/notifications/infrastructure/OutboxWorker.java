@@ -1,17 +1,15 @@
 package com.commerce.platform.notifications.infrastructure;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.scheduling.annotation.Scheduled;
-import org.springframework.stereotype.Component;
-
+import com.commerce.platform.notifications.OutboxHandler;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
 
 @Component
 public class OutboxWorker {
@@ -22,15 +20,11 @@ public class OutboxWorker {
     static final Duration LOCK = Duration.ofMinutes(2);
 
     private final OutboxStore store;
-    private final JavaMailSender mailSender;
-    private final ObjectMapper mapper;
-    private final String from;
+    private final Map<String, OutboxHandler> handlers;
 
-    OutboxWorker(OutboxStore store, JavaMailSender mailSender, ObjectMapper mapper, @Value("${app.mail.from}") String from) {
+    OutboxWorker(OutboxStore store, List<OutboxHandler> handlers) {
         this.store = store;
-        this.mailSender = mailSender;
-        this.mapper = mapper;
-        this.from = from;
+        this.handlers = handlers.stream().collect(Collectors.toMap(OutboxHandler::eventType, Function.identity()));
     }
 
     @Scheduled(fixedDelayString = "${app.outbox.poll-interval-ms:5000}")
@@ -47,26 +41,21 @@ public class OutboxWorker {
         List<OutboxStore.Claimed> batch = store.claim(BATCH_SIZE, LOCK);
         for (OutboxStore.Claimed event : batch) {
             try {
-                send(event.payload());
+                OutboxHandler handler = handlers.get(event.eventType());
+                if (handler == null) {
+                    throw new IllegalStateException("Bilinmeyen olay türü: " + event.eventType());
+                }
+                handler.handle(event.payload());
             } catch (Exception e) {
-                // İçerik (token) loglanmaz; yalnızca kimlik, deneme sayısı ve hata türü.
-                log.warn("E-posta gönderilemedi (outbox {}, deneme {}): {}", event.id(), event.attempts(), e.getClass().getSimpleName());
+                // İçerik (token, anahtar vb.) loglanmaz; yalnızca kimlik, tür, deneme sayısı ve hata türü.
+                log.warn("Outbox olayı işlenemedi (id {}, tür {}, deneme {}): {}",
+                    event.id(), event.eventType(), event.attempts(), e.getClass().getSimpleName());
                 store.markFailed(event.id(), event.attempts(), MAX_ATTEMPTS, e.getClass().getSimpleName() + ": " + e.getMessage());
                 continue;
             }
             store.markSent(event.id());
-            log.info("E-posta gönderildi (outbox {})", event.id());
+            log.info("Outbox olayı işlendi (id {}, tür {})", event.id(), event.eventType());
         }
         return batch.size();
-    }
-
-    private void send(String payload) throws Exception {
-        JsonNode p = mapper.readTree(payload);
-        SimpleMailMessage message = new SimpleMailMessage();
-        message.setFrom(from);
-        message.setTo(p.get("to").asText());
-        message.setSubject(p.get("subject").asText());
-        message.setText(p.get("body").asText());
-        mailSender.send(message);
     }
 }

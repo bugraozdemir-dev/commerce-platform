@@ -26,7 +26,10 @@ spring:
     properties:
       mail.smtp.auth: ${MAIL_SMTP_AUTH:false}
       mail.smtp.starttls.enable: ${MAIL_STARTTLS:false}
-
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
 app:
   security:
     secure-cookies: ${SECURE_COOKIES:false}   # production'da true (TLS)
@@ -45,6 +48,13 @@ app:
   outbox:
     enabled: true
     poll-interval-ms: 5000
+  storage:
+    endpoint: ${STORAGE_ENDPOINT:http://localhost:9000}
+    region: ${STORAGE_REGION:us-east-1}
+    bucket: ${STORAGE_BUCKET:private-documents}
+    access-key: ${STORAGE_ACCESS_KEY:minioadmin}      # yalnızca yerel varsayılan; üretimde ortam değişkeniyle verilir
+    secret-key: ${STORAGE_SECRET_KEY:minioadmin}
+    create-bucket: ${STORAGE_CREATE_BUCKET:true}      # üretimde false: bucket'ı siz oluşturur ve erişimini kısıtlarsınız
 
 springdoc:
   api-docs:

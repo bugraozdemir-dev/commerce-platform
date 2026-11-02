@@ -13,7 +13,7 @@ import java.util.UUID;
 @Component
 public class OutboxStore {
 
-    public record Claimed(UUID id, String payload, int attempts) {}
+    public record Claimed(UUID id, String eventType, String payload, int attempts) {}
 
     private static final String SCRUBBED = "{\"scrubbed\":true}";
 
@@ -42,9 +42,10 @@ public class OutboxStore {
                            order by created_at
                            limit ?
                            for update skip locked)
-            returning id, payload::text as payload, attempts
+                       returning id, event_type, payload::text as payload, attempts
             """,
-            (rs, i) -> new Claimed(rs.getObject("id", UUID.class), rs.getString("payload"), rs.getInt("attempts")),
+            (rs, i) -> new Claimed(rs.getObject("id", UUID.class), rs.getString("event_type"),
+                rs.getString("payload"), rs.getInt("attempts")),
             (double) lock.toSeconds(), limit);
     }
 

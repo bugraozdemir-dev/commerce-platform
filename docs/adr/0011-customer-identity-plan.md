@@ -7,7 +7,8 @@ Durum: Kabul edildi (taslak; alt adımlarda kesinleşir)
 - 2c: E-posta (yerelde Mailpit), e-posta doğrulama, şifre sıfırlama.
 - 2d: Müşteri adresleri.
 - 2e: Misafir sepeti (çerezde rastgele anahtar, 30 gün) ve giriş sonrası sepet birleştirme.
-- 2f: Müşteri grupları, öğrenci üyeliği (onay akışı), admin ekranları.
+- 2f: Müşteri grupları ve öğrenci üyeliği (belge yükleme + yönetici onayı). İndirimin kendisi Faz 3'te (kampanya modülü);
+  `pricing`, `CustomerGroups.activeGroupCodes` ile grup üyeliğini okur.
 
 ## Varsayımlar (itiraz edilmezse bu şekilde ilerlenir)
 - Çerez adları: `ADMIN_SESSION` (yalnızca /api/v1/admin/**), `CUSTOMER_SESSION` (diğer her yol).

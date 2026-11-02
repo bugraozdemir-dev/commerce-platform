@@ -38,6 +38,7 @@ class CustomerSecurityConfig {
                 .requestMatchers("/api/v1/auth/logout", "/api/v1/auth/resend-verification", "/api/v1/me", "/api/v1/me/**")
                 .hasRole("CUSTOMER")
                 .requestMatchers("/api/v1/cart", "/api/v1/cart/**").permitAll()
+                .requestMatchers("/api/v1/groups").hasRole("CUSTOMER")
                 .anyRequest().denyAll())
             .csrf(c -> c.csrfTokenRepository(csrfRepository).csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
             .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)

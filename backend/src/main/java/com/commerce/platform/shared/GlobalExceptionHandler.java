@@ -1,7 +1,5 @@
 package com.commerce.platform.shared;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -9,6 +7,10 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 @RestControllerAdvice
 class GlobalExceptionHandler {
@@ -37,5 +39,11 @@ class GlobalExceptionHandler {
     ResponseEntity<ApiError> integrity(DataIntegrityViolationException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
             .body(ApiError.of("CONFLICT", "Kayıt başka bir kayıtla çakışıyor ya da geçersiz bir referans içeriyor."));
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    ResponseEntity<ApiError> tooLarge(MaxUploadSizeExceededException ex) {
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+            .body(ApiError.of("DOCUMENT_TOO_LARGE", "Belge en fazla 5 MB olabilir."));
     }
 }
