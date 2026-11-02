@@ -64,4 +64,17 @@ public class Customer {
     public CustomerStatus getStatus() { return status; }
     public Instant getLockedUntil() { return lockedUntil; }
     public Instant getEmailVerifiedAt() { return emailVerifiedAt; }
+
+    /** Şifre değişince kilit ve hatalı deneme sayacı da sıfırlanır. */
+    public void changePassword(String newPasswordHash) {
+        this.passwordHash = newPasswordHash;
+        this.failedLoginCount = 0;
+        this.lockedUntil = null;
+    }
+
+    public void markEmailVerified() {
+        if (this.emailVerifiedAt == null) {
+            this.emailVerifiedAt = Instant.now();
+        }
+    }
 }

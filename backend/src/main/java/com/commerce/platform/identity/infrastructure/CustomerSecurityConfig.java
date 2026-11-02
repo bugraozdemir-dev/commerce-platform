@@ -33,8 +33,10 @@ class CustomerSecurityConfig {
             .securityMatcher("/api/v1/**")
             .authorizeHttpRequests(a -> a
                 .requestMatchers(HttpMethod.GET, "/api/v1/auth/csrf").permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
-                .requestMatchers("/api/v1/auth/logout", "/api/v1/me", "/api/v1/me/**").hasRole("CUSTOMER")
+                .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login",
+                    "/api/v1/auth/verify-email", "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password").permitAll()
+                .requestMatchers("/api/v1/auth/logout", "/api/v1/auth/resend-verification", "/api/v1/me", "/api/v1/me/**")
+                .hasRole("CUSTOMER")
                 .anyRequest().denyAll())
             .csrf(c -> c.csrfTokenRepository(csrfRepository).csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
             .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)

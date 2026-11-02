@@ -17,20 +17,23 @@ public class CustomerRegistrationService {
     private final CustomerRepository customers;
     private final ConsentRecorder consents;
     private final PasswordEncoder encoder;
+    private final AccountRecoveryService recovery;
     private final String termsVersion;
     private final String marketingVersion;
 
     CustomerRegistrationService(CustomerRepository customers, ConsentRecorder consents, PasswordEncoder encoder,
+                                AccountRecoveryService recovery,
                                 @Value("${app.legal.terms-version}") String termsVersion,
                                 @Value("${app.legal.marketing-version}") String marketingVersion) {
         this.customers = customers;
         this.consents = consents;
         this.encoder = encoder;
+        this.recovery = recovery;
         this.termsVersion = termsVersion;
         this.marketingVersion = marketingVersion;
     }
 
-    /** Müşteriyi ve rıza kayıtlarını tek işlemde oluşturur. Oturumu açmak çağıranın işi. */
+    /** Müşteriyi, rıza kayıtlarını ve doğrulama e-postasını tek işlemde oluşturur. Oturumu açmak çağıranın işi. */
     @Transactional
     public CustomerPrincipal register(String email, String password, String firstName, String lastName,
                                       String acceptedTermsVersion, boolean marketingConsent, String ip) {
@@ -47,6 +50,7 @@ public class CustomerRegistrationService {
             new Customer(normalized, encoder.encode(password), firstName.trim(), lastName.trim()));
         consents.record(c.getId(), "TERMS", true, termsVersion, ip);
         consents.record(c.getId(), "MARKETING_EMAIL", marketingConsent, marketingConsent ? marketingVersion : null, ip);
+        recovery.sendVerification(c);
         return CustomerPrincipal.from(c);
     }
 }

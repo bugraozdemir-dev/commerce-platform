@@ -37,4 +37,8 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID> {
          where id = :id
         """, nativeQuery = true)
     int markLoginSuccess(@Param("id") UUID id);
+
+    /** Müşteri satırını kilitler: aynı müşterinin eşzamanlı adres/sepet işlemleri sıraya girer. */
+    @Query(value = "select id from customers where id = :id for update", nativeQuery = true)
+    Optional<UUID> lockById(@Param("id") UUID id);
 }

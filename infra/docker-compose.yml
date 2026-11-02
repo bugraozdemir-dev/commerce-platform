@@ -15,5 +15,10 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+  mailpit:
+    image: axllent/mailpit   # YEREL GELİŞTİRME aracı: sürümü Docker Hub'dan doğrulayıp sabitleyin
+    ports:
+      - "1025:1025"   # SMTP (uygulama buraya gönderir)
+      - "8025:8025"   # Web arayüzü (gelen e-postaları görürsünüz)
 volumes:
   pgdata:
