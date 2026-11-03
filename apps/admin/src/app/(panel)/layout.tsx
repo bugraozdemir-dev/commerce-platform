@@ -1,8 +1,8 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getMe } from "@/lib/session";
 import { LogoutButton } from "@/components/logout-button";
-import Link from "next/link";
 import { Providers } from "@/components/providers";
 
 const roleLabels: Record<string, string> = {
@@ -11,6 +11,23 @@ const roleLabels: Record<string, string> = {
    ORDER_MANAGER: "Sipariş yöneticisi",
    SUPPORT: "Destek",
 };
+
+const CATALOG = ["OWNER", "CATALOG_MANAGER"];
+
+// Menü yalnızca kolaylık içindir; asıl yetki denetimi backend'dedir (yetkisiz uç 403 döner).
+const NAV: { href: string; label: string; roles?: string[] }[] = [
+   { href: "/", label: "Panel" },
+   { href: "/products", label: "Ürünler", roles: CATALOG },
+   { href: "/brands", label: "Markalar", roles: CATALOG },
+   { href: "/categories", label: "Kategoriler", roles: CATALOG },
+   { href: "/warehouses", label: "Depolar", roles: CATALOG },
+   {
+      href: "/memberships",
+      label: "Üyelik başvuruları",
+      roles: ["OWNER", "SUPPORT"],
+   },
+   { href: "/customer-groups", label: "Müşteri grupları", roles: ["OWNER"] },
+];
 
 // Dışarıdaki kısım veriye dokunmaz; kullanıcıya özel her şey Suspense'in içinde render edilir.
 export default function PanelLayout({
@@ -38,25 +55,21 @@ async function AuthenticatedShell({ children }: { children: React.ReactNode }) {
    return (
       <Providers>
          <div className="min-h-screen">
-            <header className="flex items-center justify-between border-b px-6 py-3">
-               <div className="flex items-center gap-6">
+            <header className="flex flex-wrap items-center justify-between gap-2 border-b px-6 py-3">
+               <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
                   <span className="font-semibold">Yönetim paneli</span>
-                  <nav className="flex items-center gap-4 text-sm">
-                     <Link href="/" className="hover:underline">
-                        Panel
-                     </Link>
-                     <Link href="/warehouses" className="hover:underline">
-                        Depolar
-                     </Link>
-                     <Link href="/products" className="hover:underline">
-                        Ürünler
-                     </Link>
-                     <Link href="/categories" className="hover:underline">
-                        Kategoriler
-                     </Link>
-                     <Link href="/brands" className="hover:underline">
-                        Markalar
-                     </Link>
+                  <nav className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                     {NAV.filter(
+                        (item) => !item.roles || item.roles.includes(me.role),
+                     ).map((item) => (
+                        <Link
+                           key={item.href}
+                           href={item.href}
+                           className="hover:underline"
+                        >
+                           {item.label}
+                        </Link>
+                     ))}
                   </nav>
                </div>
                <div className="flex items-center gap-4">

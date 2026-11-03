@@ -65,3 +65,28 @@ export async function api<T>(
    }
    return data as T;
 }
+
+// Belge gibi ikili yanıtlar için. Hata gövdesi yine standart ApiError'a çevrilir.
+export async function apiBlob(
+   path: string,
+): Promise<{ blob: Blob; contentType: string }> {
+   const res = await fetch(`/api/v1/admin${path}`, {
+      credentials: "same-origin",
+   });
+   if (res.status === 401) {
+      // Bilinçli tam sayfa yönlendirmesi: oturum bitince istemci durumu da sıfırlansın.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.href = "/login";
+   }
+   if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      throw new ApiError(
+         res.status,
+         data?.code ?? "ERROR",
+         data?.message ?? "Beklenmeyen bir hata oluştu.",
+         data?.fieldErrors,
+      );
+   }
+   const blob = await res.blob();
+   return { blob, contentType: blob.type };
+}

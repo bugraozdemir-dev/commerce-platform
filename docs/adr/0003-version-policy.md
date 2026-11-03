@@ -10,3 +10,8 @@ Durum: Kabul edildi
 
 UYARI: pom.xml'deki patch sürümleri bu oturumda internet olmadan kesin doğrulanamadı. İlk build öncesi
 start.spring.io ve Maven Central'dan en güncel uyumlu patch'ler kontrol edilmeli.
+
+## Güncelleme (Faz 2f)
+- AWS SDK for Java: 2.57.8 (`pom.xml` içinde `aws-sdk.version`).
+- Yerel S3 uyumlu depolama: `docker.io/pgsty/silo:RELEASE.2026-10-26T00-00-00Z` (compose'ta `minio` adıyla, MinIO ile aynı ortam değişkenleri).
+  Üretimde AWS S3 ya da başka bir S3 uyumlu servis kullanılacak; uyumluluk gerçek akışla (belge yükle, görüntüle, sil) doğrulanmalı.

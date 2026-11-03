@@ -89,3 +89,34 @@ export type Category = {
    sortOrder: number;
    active: boolean;
 };
+
+export type MembershipStatus =
+   | "PENDING"
+   | "APPROVED"
+   | "REJECTED"
+   | "REVOKED"
+   | "EXPIRED"
+   | "WITHDRAWN";
+
+export type ReviewItem = {
+   id: string;
+   status: MembershipStatus;
+   appliedAt: string;
+   decidedAt: string | null;
+   validUntil: string | null;
+   groupCode: string;
+   groupName: string;
+   customerId: string;
+   customerEmail: string;
+   customerName: string;
+   hasDocument: boolean;
+};
+
+export type CustomerGroup = {
+   id: string;
+   code: string;
+   name: string;
+   description: string | null;
+   validityDays: number;
+   active: boolean;
+};
