@@ -144,4 +144,39 @@ class ShippingMethodIT {
         create(admin(AdminRole.CATALOG_MANAGER), body("CM_" + s, "ARAS", 5990, "null", 1, 3, 0, true)).andExpect(status().isForbidden());
         mvc.perform(get(URL)).andExpect(status().isUnauthorized());
     }
+
+    private String bodyFlags(String code, long fee, int sort, boolean active, boolean def) {
+        return """
+            {"code":"%s","name":"%s","carrierCode":"ARAS","baseFeeMinor":%d,"freeThresholdMinor":null,
+             "taxRatePercent":20,"estimatedDaysMin":1,"estimatedDaysMax":3,"sortOrder":%d,"active":%s,"defaultMethod":%s}
+            """.formatted(code, code, fee, sort, active, def);
+    }
+
+    @Test
+    void onlyOneDefaultAtATimeAndDefaultMustBeActive() throws Exception {
+        create(owner, bodyFlags("DA_" + s, 5990, 1, true, true)).andExpect(status().isCreated())
+            .andExpect(jsonPath("$.defaultMethod").value(true));
+        create(owner, bodyFlags("DB_" + s, 6990, 2, true, true)).andExpect(status().isCreated());
+        assertThat(jdbc.queryForList("select code from shipping_methods where is_default", String.class))
+            .containsExactly("DB_" + s);
+        create(owner, bodyFlags("DC_" + s, 1000, 3, false, true)).andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("INACTIVE_DEFAULT"));
+    }
+
+    @Test
+    void preselectionPrefersTheDefaultFlagThenTheCheapest() throws Exception {
+        jdbc.update("update shipping_methods set is_default = false, is_active = false");
+        create(owner, bodyFlags("PA_" + s, 6990, 1, true, false)).andExpect(status().isCreated());
+        create(owner, bodyFlags("PB_" + s, 5990, 2, true, false)).andExpect(status().isCreated());
+        assertThat(quotes.preselect(quotes.optionsFor(1000)).orElseThrow().code()).isEqualTo("PB_" + s); // varsayılan yok: en ucuz
+
+        String res = create(owner, bodyFlags("PC_" + s, 9990, 3, true, true)).andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        assertThat(quotes.preselect(quotes.optionsFor(1000)).orElseThrow().code()).isEqualTo("PC_" + s); // bayrak pahalı olsa da kazanır
+
+        String id = json.readTree(res).get("id").asText();
+        mvc.perform(put(URL + "/" + id).with(user(owner)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+            .content(bodyFlags("PC_" + s, 9990, 3, true, false))).andExpect(status().isOk());
+        assertThat(quotes.preselect(quotes.optionsFor(1000)).orElseThrow().code()).isEqualTo("PB_" + s); // bayrak kalkınca yine en ucuz
+    }
 }

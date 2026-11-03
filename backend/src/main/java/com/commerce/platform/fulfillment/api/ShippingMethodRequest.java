@@ -10,7 +10,10 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 
-/** Tutarlar KDV dahil, kuruş cinsindendir. Güncellemede code yok sayılır (değişmez). freeThresholdMinor null: ücretsiz kargo yok. */
+/**
+ * Tutarlar KDV dahil, kuruş cinsindendir. Güncellemede code yok sayılır (değişmez). freeThresholdMinor null: ücretsiz kargo yok.
+ * defaultMethod true ise bu yöntem varsayılan olur (eskisinin bayrağı kalkar); varsayılan yöntem aktif olmalı.
+ */
 public record ShippingMethodRequest(
     @NotBlank @Pattern(regexp = "^[A-Z0-9_]{2,30}$", message = "Kod büyük harf, rakam ve _ içermeli (2-30)") String code,
     @NotBlank @Size(max = 100) String name,
@@ -21,4 +24,5 @@ public record ShippingMethodRequest(
     @Min(1) @Max(60) int estimatedDaysMin,
     @Min(1) @Max(60) int estimatedDaysMax,
     @Min(0) @Max(100000) int sortOrder,
-    boolean active) {}
+    boolean active,
+    boolean defaultMethod) {}

@@ -16,3 +16,5 @@ Durum: Kabul edildi (Faz 3a; sonraki alt adımlarda kesinleşir)
 - Yöntem silinmez, pasife alınır; sipariş, yöntem adı/firma/ücret/KDV'yi kendi kaydına kopyalar (Faz 3d).
 - Başlangıç verisi tohumlanmaz: yöntemi admin oluşturur (yanlışlıkla ücretsiz kargo riskini önler). Aktif yöntem yoksa checkout hata verir.
 - DOĞRULANACAK (mali müşavir): kargo ücretinin KDV oranı ve faturadaki gösterimi.
+- - Varsayılan yöntem: en fazla bir yöntem `is_default` olabilir (kısmi benzersiz indeks); varsayılan yöntem aktif olmalı (CHECK).
+    Checkout'ta müşteri seçmediyse varsayılan bayraklı yöntem, yoksa müşterinin ödeyeceği ücreti en düşük olan (eşitlikte sıra önceliği) yöntem seçili gelir.

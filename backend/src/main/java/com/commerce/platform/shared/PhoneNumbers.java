@@ -1,13 +1,13 @@
-package com.commerce.platform.identity.application;
+package com.commerce.platform.shared;
 
 import java.util.Optional;
 
 /** Türkiye cep numaralarını "+905XXXXXXXXX" biçimine çevirir. */
-final class PhoneNumbers {
+public final class PhoneNumbers {
 
     private PhoneNumbers() {}
 
-    static Optional<String> normalize(String input) {
+    public static Optional<String> normalize(String input) {
         if (input == null) {
             return Optional.empty();
         }

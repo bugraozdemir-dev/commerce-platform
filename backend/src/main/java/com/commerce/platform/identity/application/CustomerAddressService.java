@@ -6,6 +6,7 @@ import com.commerce.platform.identity.domain.CustomerAddress;
 import com.commerce.platform.identity.domain.CustomerAddressRepository;
 import com.commerce.platform.identity.domain.CustomerRepository;
 import com.commerce.platform.shared.ApiException;
+import com.commerce.platform.shared.PhoneNumbers;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

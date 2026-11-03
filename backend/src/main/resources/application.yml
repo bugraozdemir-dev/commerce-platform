@@ -48,6 +48,8 @@ app:
   outbox:
     enabled: true
     poll-interval-ms: 5000
+  checkout:
+    quote-ttl-minutes: 15
   storage:
     endpoint: ${STORAGE_ENDPOINT:http://localhost:9000}
     region: ${STORAGE_REGION:us-east-1}

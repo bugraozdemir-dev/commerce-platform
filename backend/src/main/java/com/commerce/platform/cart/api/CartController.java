@@ -1,5 +1,6 @@
 package com.commerce.platform.cart.api;
 
+import com.commerce.platform.cart.GuestCartCookies;
 import com.commerce.platform.cart.application.CartContext;
 import com.commerce.platform.cart.application.CartResult;
 import com.commerce.platform.cart.application.CartService;
@@ -21,9 +22,9 @@ import java.util.UUID;
 class CartController {
 
     private final CartService cart;
-    private final GuestCartCookie cookie;
+    private final GuestCartCookies cookie;
 
-    CartController(CartService cart, GuestCartCookie cookie) {
+    CartController(CartService cart, GuestCartCookies cookie) {
         this.cart = cart;
         this.cookie = cookie;
     }

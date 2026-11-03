@@ -40,6 +40,8 @@ public class ShippingMethod {
     private int sortOrder;
     @Column(name = "is_active", nullable = false)
     private boolean active;
+    @Column(name = "is_default", nullable = false)
+    private boolean defaultMethod;
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
     @Column(name = "updated_at", nullable = false)
@@ -48,14 +50,16 @@ public class ShippingMethod {
     protected ShippingMethod() {}
 
     public ShippingMethod(String code, String name, String carrierCode, long baseFeeMinor, Long freeThresholdMinor,
-                          BigDecimal taxRatePercent, int estimatedDaysMin, int estimatedDaysMax, int sortOrder, boolean active) {
+                          BigDecimal taxRatePercent, int estimatedDaysMin, int estimatedDaysMax, int sortOrder,
+                          boolean active, boolean defaultMethod) {
         this.id = UUID.randomUUID();
         this.code = code;
-        update(name, carrierCode, baseFeeMinor, freeThresholdMinor, taxRatePercent, estimatedDaysMin, estimatedDaysMax, sortOrder, active);
+        update(name, carrierCode, baseFeeMinor, freeThresholdMinor, taxRatePercent, estimatedDaysMin, estimatedDaysMax,
+            sortOrder, active, defaultMethod);
     }
 
     public void update(String name, String carrierCode, long baseFeeMinor, Long freeThresholdMinor, BigDecimal taxRatePercent,
-                       int estimatedDaysMin, int estimatedDaysMax, int sortOrder, boolean active) {
+                       int estimatedDaysMin, int estimatedDaysMax, int sortOrder, boolean active, boolean defaultMethod) {
         this.name = name;
         this.carrierCode = carrierCode;
         this.baseFeeMinor = baseFeeMinor;
@@ -65,6 +69,7 @@ public class ShippingMethod {
         this.estimatedDaysMax = estimatedDaysMax;
         this.sortOrder = sortOrder;
         this.active = active;
+        this.defaultMethod = defaultMethod;
     }
 
     @PrePersist void onCreate() { createdAt = Instant.now(); updatedAt = createdAt; }
@@ -82,4 +87,5 @@ public class ShippingMethod {
     public int getEstimatedDaysMax() { return estimatedDaysMax; }
     public int getSortOrder() { return sortOrder; }
     public boolean isActive() { return active; }
+    public boolean isDefaultMethod() { return defaultMethod; }
 }

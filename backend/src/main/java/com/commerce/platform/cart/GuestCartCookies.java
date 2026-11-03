@@ -1,4 +1,4 @@
-package com.commerce.platform.cart.api;
+package com.commerce.platform.cart;
 
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -13,17 +13,17 @@ import java.util.Optional;
 
 /** Misafir sepeti çerezi. Değer biçimi doğrulanır; bozuk/yabancı değerler yok sayılır (veritabanına gitmez). */
 @Component
-class GuestCartCookie {
+public class GuestCartCookies {
 
-    static final String NAME = "CART_KEY";
+    public static final String NAME = "CART_KEY";
 
     private final boolean secure;
 
-    GuestCartCookie(@Value("${app.security.secure-cookies:false}") boolean secure) {
+    GuestCartCookies(@Value("${app.security.secure-cookies:false}") boolean secure) {
         this.secure = secure;
     }
 
-    Optional<String> read(HttpServletRequest request) {
+    public Optional<String> read(HttpServletRequest request) {
         Cookie[] cookies = request.getCookies();
         if (cookies == null) {
             return Optional.empty();
@@ -36,11 +36,11 @@ class GuestCartCookie {
         return Optional.empty();
     }
 
-    void write(HttpServletResponse response, String key) {
+    public void write(HttpServletResponse response, String key) {
         response.addHeader(HttpHeaders.SET_COOKIE, base(key).maxAge(Duration.ofDays(30)).build().toString());
     }
 
-    void clear(HttpServletResponse response) {
+    public void clear(HttpServletResponse response) {
         response.addHeader(HttpHeaders.SET_COOKIE, base("").maxAge(Duration.ZERO).build().toString());
     }
 

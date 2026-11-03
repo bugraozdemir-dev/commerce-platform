@@ -1,5 +1,6 @@
-package com.commerce.platform.identity.application;
+package com.commerce.platform;
 
+import com.commerce.platform.shared.PhoneNumbers;
 import org.junit.jupiter.api.Test;
 
 import java.util.stream.Stream;
