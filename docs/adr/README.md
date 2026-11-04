@@ -1,0 +1,22 @@
+# Architecture Decision Records
+
+| No | Konu |
+|---|---|
+| 0001 | Modüler monolith |
+| 0002 | SaaS, tenant-ready, firma başına izole kurulum |
+| 0003 | Sürüm politikası |
+| 0004 | PostgreSQL, Flyway, UUID, para |
+| 0005 | Cookie tabanlı sunucu oturumu |
+| 0006 | Altyapı başlangıcı |
+| 0007 | Ayrı admin uygulaması |
+| 0008 | Admin kimlik doğrulama detayları |
+| 0009 | Catalog, fiyat ve stok temelleri |
+| 0010 | Fiyatlandırma, kampanyalar, müşteri grupları |
+| 0011 | Müşteri kimliği planı (Faz 2) |
+| 0012 | E-posta, outbox, hesap token'ları |
+| 0013 | Müşteri adresleri |
+| 0014 | Sepet ve misafir sepeti |
+| 0015 | Müşteri grupları ve belge saklama |
+| 0016 | Checkout, kargo yöntemleri, Faz 3 planı |
+| 0017 | Checkout oturumları, teklif, vergi hesabı |
+| 0018 | Stok rezervasyonu ve depo tahsisi |
