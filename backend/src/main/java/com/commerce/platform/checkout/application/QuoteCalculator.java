@@ -3,7 +3,7 @@ package com.commerce.platform.checkout.application;
 import com.commerce.platform.cart.CartAccess;
 import com.commerce.platform.checkout.api.*;
 import com.commerce.platform.fulfillment.ShippingQuotes;
-import com.commerce.platform.pricing.PriceQuotes;
+import com.commerce.platform.pricing.CartPricing;
 import com.commerce.platform.pricing.TaxMath;
 import com.commerce.platform.shared.ApiException;
 import org.springframework.stereotype.Component;
@@ -11,52 +11,41 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.util.*;
 
-/** Fiyat, indirim, kargo ve KDV'yi birleştirir. Otorite backend'dir; hiçbir tutar istemciden alınmaz. */
+/** Fiyat (kampanyalı), kargo ve KDV'yi birleştirir. Otorite backend'dir; hiçbir tutar istemciden alınmaz. */
 @Component
 class QuoteCalculator {
 
-    private final PriceQuotes pricing;
+    private final CartPricing pricing;
     private final ShippingQuotes shipping;
 
-    QuoteCalculator(PriceQuotes pricing, ShippingQuotes shipping) {
+    QuoteCalculator(CartPricing pricing, ShippingQuotes shipping) {
         this.pricing = pricing;
         this.shipping = shipping;
     }
 
-    QuoteView view(List<CartAccess.Item> items, String requestedShippingCode) {
-        Map<UUID, PriceQuotes.UnitPrice> prices = pricing.unitPrices(items.stream().map(CartAccess.Item::variantId).toList());
+    QuoteView view(List<CartAccess.Item> items, String requestedShippingCode, UUID customerId, String couponCode) {
+        List<CartPricing.Item> priceItems = items.stream()
+            .map(i -> new CartPricing.Item(i.variantId(), i.quantity(), !"UNAVAILABLE".equals(i.issue()))).toList();
+        CartPricing.PricedCart priced = pricing.price(priceItems, customerId, couponCode);
 
         List<QuoteLine> lines = new ArrayList<>();
         Map<BigDecimal, Long> taxByRate = new TreeMap<>(); // compareTo ile: 20 ve 20.00 aynı anahtar
-        long itemsSubtotal = 0;
-        String currency = null;
         boolean hasIssues = false;
-
-        for (CartAccess.Item item : items) {
-            PriceQuotes.UnitPrice price = prices.get(item.variantId());
-            if (price == null) {
-                throw ApiException.conflict("CART_HAS_ISSUES", "Sepetinizdeki bir ürünün fiyatı bulunamadı. Sepeti güncelleyin.");
-            }
-            if (currency == null) {
-                currency = price.currency();
-            } else if (!currency.equals(price.currency())) {
-                throw ApiException.conflict("MIXED_CURRENCY", "Sepette farklı para birimleri var.");
-            }
-            long lineTotal = Math.multiplyExact(price.finalPriceMinor(), (long) item.quantity());
-            long lineTax = TaxMath.taxIncluded(lineTotal, price.taxRatePercent());
+        for (int i = 0; i < items.size(); i++) {
+            CartAccess.Item item = items.get(i);
+            CartPricing.PricedLine p = priced.lines().get(i);
+            long lineTax = TaxMath.taxIncluded(p.lineTotalMinor(), p.taxRatePercent()); // KDV, indirimli tutardan ayrıştırılır
             lines.add(new QuoteLine(item.variantId(), item.productId(), item.productName(), item.productSlug(), item.sku(),
-                item.variantName(), item.quantity(), price.listPriceMinor(), price.finalPriceMinor(), lineTotal,
-                price.taxRatePercent(), lineTax, item.issue()));
+                item.variantName(), item.quantity(), p.listUnitPriceMinor(), p.unitPriceMinor(), p.discountMinor(),
+                p.lineTotalMinor(), p.taxRatePercent(), lineTax, item.issue()));
             hasIssues |= item.issue() != null;
-            if (!"UNAVAILABLE".equals(item.issue())) { // satışta olmayan kalem toplama girmez (sepetteki kuralla aynı)
-                itemsSubtotal = Math.addExact(itemsSubtotal, lineTotal);
-                taxByRate.merge(price.taxRatePercent(), lineTax, Long::sum);
+            if (!"UNAVAILABLE".equals(item.issue())) { // satışta olmayan kalem toplama girmez
+                taxByRate.merge(p.taxRatePercent(), lineTax, Long::sum);
             }
         }
-        String totalCurrency = currency == null ? "TRY" : currency;
-
-        long discount = 0; // kampanya ve grup indirimi: 3e
-        long afterDiscount = itemsSubtotal - discount;
+        long itemsSubtotal = priced.itemsSubtotalMinor();
+        long discount = priced.discountMinor();
+        long afterDiscount = itemsSubtotal - discount; // ücretsiz kargo eşiği indirimli tutara bakar (ADR-0016)
 
         List<ShippingQuotes.ShippingOption> options = shipping.optionsFor(afterDiscount);
         if (options.isEmpty()) {
@@ -66,7 +55,7 @@ class QuoteCalculator {
             ? shipping.preselect(options).orElseThrow()
             : options.stream().filter(o -> o.code().equals(requestedShippingCode)).findFirst()
             .orElseThrow(() -> ApiException.badRequest("INVALID_SHIPPING_METHOD", "Seçilen kargo yöntemi geçerli değil."));
-        if (!totalCurrency.equals(selected.currency())) {
+        if (!priced.currency().equals(selected.currency())) {
             throw ApiException.conflict("MIXED_CURRENCY", "Kargo ücreti farklı para biriminde.");
         }
 
@@ -76,11 +65,13 @@ class QuoteCalculator {
         long taxIncluded = taxByRate.values().stream().mapToLong(Long::longValue).sum();
         List<TaxLine> breakdown = taxByRate.entrySet().stream().map(e -> new TaxLine(e.getKey(), e.getValue())).toList();
         QuoteTotals totals = new QuoteTotals(itemsSubtotal, discount, selected.feeMinor(),
-            Math.addExact(afterDiscount, selected.feeMinor()), taxIncluded, breakdown, totalCurrency);
+            Math.addExact(afterDiscount, selected.feeMinor()), taxIncluded, breakdown, priced.currency());
         QuoteShipping quoteShipping = new QuoteShipping(selected.code(), selected.name(), selected.carrierCode(),
             selected.feeMinor(), selected.free(), selected.taxRatePercent(), shippingTax,
             selected.estimatedDaysMin(), selected.estimatedDaysMax());
+        List<AppliedDiscount> discounts = priced.applied().stream()
+            .map(a -> new AppliedDiscount(a.promotionId(), a.name(), a.couponCode(), a.discountMinor())).toList();
 
-        return new QuoteView(new CheckoutQuote(lines, quoteShipping, totals), options, selected.code(), hasIssues);
+        return new QuoteView(new CheckoutQuote(lines, quoteShipping, totals, discounts), options, selected.code(), hasIssues, priced.coupon());
     }
 }

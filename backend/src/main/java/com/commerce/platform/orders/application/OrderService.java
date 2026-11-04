@@ -78,6 +78,11 @@ public class OrderService {
             for (OrderSnapshot.Item item : cmd.items()) {
                 store.insertItem(id, lineNo++, item, mapper.writeValueAsString(item.attributes()));
             }
+
+            int seq = 1;
+            for (OrderSnapshot.Discount discount : cmd.discounts()) {
+                store.insertDiscount(id, seq++, discount);
+            }
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Sipariş verisi serileştirilemedi", e);
         }
@@ -209,7 +214,7 @@ public class OrderService {
                 try {
                     return new OrderSnapshot.Item(i.variantId(), i.productId(), i.productName(), i.variantName(), i.sku(),
                         mapper.readValue(i.attributes(), ATTRIBUTES), i.quantity(), i.listUnitPriceMinor(), i.unitPriceMinor(),
-                        i.lineTotalMinor(), i.taxRate(), i.lineTaxMinor());
+                        i.discountMinor(), i.lineTotalMinor(), i.taxRate(), i.lineTaxMinor());
                 } catch (JsonProcessingException e) {
                     throw new IllegalStateException("Sipariş kalemi okunamadı", e);
                 }
@@ -221,7 +226,8 @@ public class OrderService {
             boolean pending = OrderStatus.PENDING_PAYMENT.name().equals(r.status());
             return new OrderView(r.id(), r.orderNumber(), r.status(), r.createdAt(), r.contactEmail(),
                 mapper.readValue(r.shippingAddress(), PostalAddress.class), mapper.readValue(r.billingAddress(), PostalAddress.class),
-                items, shipping, totals, pending ? r.reservationExpiresAt() : null, pending && r.paymentStartedAt() == null);
+                items, shipping, totals, store.discounts(r.id()), pending ? r.reservationExpiresAt() : null,
+                pending && r.paymentStartedAt() == null);
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Sipariş verisi okunamadı", e);
         }
@@ -233,7 +239,14 @@ public class OrderService {
             .append(storeName).append(" siparişiniz alındı. Sipariş numaranız: ").append(o.orderNumber()).append("\n\n");
         for (OrderSnapshot.Item i : o.items()) {
             body.append(" - ").append(i.quantity()).append(" x ").append(i.productName()).append(" (").append(i.variantName()).append("): ")
-                .append(MoneyFormat.formatMinor(i.lineTotalMinor(), o.totals().currency())).append("\n");
+                .append(MoneyFormat.formatMinor(i.unitPriceMinor() * i.quantity(), o.totals().currency())).append("\n");
+        }
+        if (o.totals().discountMinor() > 0) {
+            body.append("\n");
+            for (OrderSnapshot.Discount d : o.discounts()) {
+                body.append("İndirim (").append(d.name()).append("): -")
+                    .append(MoneyFormat.formatMinor(d.discountMinor(), o.totals().currency())).append("\n");
+            }
         }
         body.append("\nKargo (").append(o.shipping().name()).append("): ")
             .append(MoneyFormat.formatMinor(o.shipping().feeMinor(), o.totals().currency())).append("\n")

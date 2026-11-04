@@ -21,3 +21,4 @@
 | 0017 | Checkout oturumları, teklif, vergi hesabı |
 | 0018 | Stok rezervasyonu ve depo tahsisi |
 | 0019 | Sipariş oluşturma |
+| 0020 | Kampanya motoru, kupon, grup indirimi |

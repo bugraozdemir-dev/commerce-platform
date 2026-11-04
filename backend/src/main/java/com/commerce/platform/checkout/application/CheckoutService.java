@@ -7,6 +7,8 @@ import com.commerce.platform.checkout.domain.CheckoutStatus;
 import com.commerce.platform.checkout.infrastructure.CheckoutStore;
 import com.commerce.platform.identity.CustomerDirectory;
 import com.commerce.platform.orders.*;
+import com.commerce.platform.pricing.CartPricing;
+import com.commerce.platform.pricing.PromotionRedemptions;
 import com.commerce.platform.shared.ApiException;
 import com.commerce.platform.shared.Hashing;
 import com.commerce.platform.shared.PhoneNumbers;
@@ -33,11 +35,12 @@ public class CheckoutService {
     private final CustomerDirectory directory;
     private final VariantLookup catalog;
     private final Orders orders;
+    private final PromotionRedemptions redemptions;
     private final ObjectMapper mapper;
     private final int quoteTtlSeconds;
 
     CheckoutService(CartAccess cart, QuoteCalculator calculator, CheckoutStore store, CustomerDirectory directory,
-                    VariantLookup catalog, Orders orders, ObjectMapper mapper,
+                    VariantLookup catalog, Orders orders, PromotionRedemptions redemptions, ObjectMapper mapper,
                     @Value("${app.checkout.quote-ttl-minutes:15}") int ttlMinutes) {
         this.cart = cart;
         this.calculator = calculator;
@@ -45,16 +48,17 @@ public class CheckoutService {
         this.directory = directory;
         this.catalog = catalog;
         this.orders = orders;
+        this.redemptions = redemptions;
         this.mapper = mapper;
         this.quoteTtlSeconds = ttlMinutes * 60;
     }
 
-    /** Önizleme: kaydedilmez. */
+    /** Önizleme: kaydedilmez. Kupon verildiyse sonucu (neden dahil) yanıtta görünür. */
     @Transactional
-    public QuoteView quote(CheckoutContext ctx, String shippingMethodCode) {
+    public QuoteView quote(CheckoutContext ctx, String shippingMethodCode, String couponCode) {
         CartAccess.Snapshot snapshot = cart.read(ctx.customerId(), ctx.guestKey());
         requireNotEmpty(snapshot);
-        return calculator.view(snapshot.items(), shippingMethodCode);
+        return calculator.view(snapshot.items(), shippingMethodCode, ctx.customerId(), couponCode);
     }
 
     @Transactional
@@ -65,7 +69,17 @@ public class CheckoutService {
             throw ApiException.conflict("CART_HAS_ISSUES",
                 "Sepetinizdeki bazı ürünler satışta değil ya da stok yetersiz. Sepeti güncelleyin.");
         }
-        QuoteView view = calculator.view(snapshot.items(), r.shippingMethodCode());
+        QuoteView view = calculator.view(snapshot.items(), r.shippingMethodCode(), ctx.customerId(), r.couponCode());
+
+        String couponToStore = null;
+        if (r.couponCode() != null && !r.couponCode().isBlank()) {
+            CartPricing.Coupon coupon = view.coupon();
+            if (coupon == null || "INVALID".equals(coupon.status())) {
+                throw ApiException.conflict("COUPON_INVALID", coupon == null ? "Kupon uygulanamadı." : coupon.message(),
+                    Map.of("reason", coupon == null ? "UNKNOWN" : coupon.reason()));
+            }
+            couponToStore = coupon.code();
+        }
 
         String email;
         PostalAddress shipping;
@@ -104,8 +118,8 @@ public class CheckoutService {
             store.lockOwner(ownerKey);
             store.expireActive(ctx.customerId(), guestHash);
             UUID id = store.insert(ctx.customerId(), guestHash, email, mapper.writeValueAsString(shipping),
-                mapper.writeValueAsString(billing), view.selectedShippingCode(), quoteJson, Hashing.sha256Hex(quoteJson),
-                view.quote().totals().totalMinor(), view.quote().totals().currency(), quoteTtlSeconds);
+                mapper.writeValueAsString(billing), view.selectedShippingCode(), couponToStore, quoteJson,
+                Hashing.sha256Hex(quoteJson), view.quote().totals().totalMinor(), view.quote().totals().currency(), quoteTtlSeconds);
             return toResponse(store.find(id, ctx.customerId(), guestHash).orElseThrow());
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Checkout verisi serileştirilemedi", e);
@@ -127,8 +141,8 @@ public class CheckoutService {
     }
 
     /**
-     * Teklifi siparişe çevirir (ADR-0019). Tek işlem: oturum kilitlenir, fiyat yeniden doğrulanır, sipariş + stok rezervasyonu yazılır.
-     * Her hata işlemi geri alır; bu yüzden hata öncesinde kalıcı bir güncelleme (ör. oturumu EXPIRED yapmak) yapılmaz.
+     * Teklifi siparişe çevirir (ADR-0019, ADR-0020). Tek işlem: oturum kilitlenir, fiyat (kampanyalar dahil) yeniden doğrulanır,
+     * sipariş + stok rezervasyonu + kampanya kullanımı yazılır. Her hata işlemi geri alır.
      */
     @Transactional
     public ConfirmResult confirm(CheckoutContext ctx, UUID sessionId) {
@@ -166,13 +180,13 @@ public class CheckoutService {
                 throw ApiException.conflict("ITEM_UNAVAILABLE", "Bazı ürünler artık satışta değil.", unavailable);
             }
 
-            // Fiyat/kargo/KDV yeniden hesaplanır ve teklif özetiyle karşılaştırılır; fark varsa sipariş oluşmaz.
+            // Fiyat, kampanya, kargo ve KDV yeniden hesaplanır ve teklif özetiyle karşılaştırılır; fark varsa sipariş oluşmaz.
             List<CartAccess.Item> items = saved.lines().stream()
                 .map(l -> new CartAccess.Item(l.variantId(), l.productId(), l.productName(), l.productSlug(), l.sku(),
                     l.variantName(), l.quantity(), 0, null)).toList();
             QuoteView current;
             try {
-                current = calculator.view(items, row.shippingMethodCode());
+                current = calculator.view(items, row.shippingMethodCode(), ctx.customerId(), row.couponCode());
             } catch (ApiException e) {
                 if ("INVALID_SHIPPING_METHOD".equals(e.code()) || "NO_SHIPPING_METHOD".equals(e.code())) {
                     throw priceChanged();
@@ -185,8 +199,10 @@ public class CheckoutService {
 
             PlaceOrder command = new PlaceOrder(sessionId, ctx.customerId(), row.contactEmail(),
                 mapper.readValue(row.shippingAddress(), PostalAddress.class),
-                mapper.readValue(row.billingAddress(), PostalAddress.class), toShipping(saved), toItems(saved, infos), toTotals(saved));
+                mapper.readValue(row.billingAddress(), PostalAddress.class), toShipping(saved), toItems(saved, infos),
+                toTotals(saved), toDiscounts(saved));
             PlaceResult placed = orders.place(command); // stok yetmezse burada 409 INSUFFICIENT_STOCK ve her şey geri alınır
+            redemptions.redeem(placed.order().id(), ctx.customerId(), toRedemptions(saved)); // limit aşıldıysa 409 PRICE_CHANGED, hepsi geri alınır
 
             if (store.markProcessing(sessionId) != 1) {
                 throw new IllegalStateException("Oturum satırı kilitliyken durum güncellenemedi (tutarsızlık)");
@@ -203,7 +219,7 @@ public class CheckoutService {
     // ---------- yardımcılar
     private static ApiException priceChanged() {
         return ApiException.conflict("PRICE_CHANGED",
-            "Fiyatlar ya da kargo ücreti değişti. Lütfen yeni teklifi inceleyip tekrar onaylayın.");
+            "Fiyatlar, kampanyalar ya da kargo ücreti değişti. Lütfen yeni teklifi inceleyip tekrar onaylayın.");
     }
 
     private static OrderSnapshot.Shipping toShipping(CheckoutQuote q) {
@@ -215,7 +231,7 @@ public class CheckoutService {
     private static List<OrderSnapshot.Item> toItems(CheckoutQuote q, Map<UUID, VariantLookup.VariantInfo> infos) {
         return q.lines().stream().map(l -> new OrderSnapshot.Item(l.variantId(), l.productId(), l.productName(), l.variantName(),
             l.sku(), infos.get(l.variantId()).attributes(), l.quantity(), l.listUnitPriceMinor(), l.unitPriceMinor(),
-            l.lineTotalMinor(), l.taxRatePercent(), l.lineTaxMinor())).toList();
+            l.discountMinor(), l.lineTotalMinor(), l.taxRatePercent(), l.lineTaxMinor())).toList();
     }
 
     private static OrderSnapshot.Totals toTotals(CheckoutQuote q) {
@@ -223,6 +239,16 @@ public class CheckoutService {
         return new OrderSnapshot.Totals(t.itemsSubtotalMinor(), t.discountMinor(), t.shippingMinor(), t.totalMinor(),
             t.taxIncludedMinor(), t.taxBreakdown().stream().map(x -> new OrderSnapshot.Tax(x.ratePercent(), x.taxMinor())).toList(),
             t.currency());
+    }
+
+    private static List<OrderSnapshot.Discount> toDiscounts(CheckoutQuote q) {
+        return q.discounts() == null ? List.of() : q.discounts().stream()
+            .map(d -> new OrderSnapshot.Discount(d.promotionId(), d.name(), d.couponCode(), d.discountMinor())).toList();
+    }
+
+    private static List<PromotionRedemptions.Redemption> toRedemptions(CheckoutQuote q) {
+        return q.discounts() == null ? List.of() : q.discounts().stream()
+            .map(d -> new PromotionRedemptions.Redemption(d.promotionId(), d.name(), d.couponCode(), d.discountMinor())).toList();
     }
 
     private static void requireNotEmpty(CartAccess.Snapshot snapshot) {

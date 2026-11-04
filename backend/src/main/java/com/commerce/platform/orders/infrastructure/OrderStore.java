@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/** orders, order_items, order_status_history ve order_access_tokens SQL erişimi. */
+/** orders, order_items, order_discounts, order_status_history ve order_access_tokens SQL erişimi. */
 @Component
 public class OrderStore {
 
@@ -28,7 +28,7 @@ public class OrderStore {
 
     public record ItemRow(UUID variantId, UUID productId, String productName, String variantName, String sku,
                           String attributes, int quantity, long listUnitPriceMinor, long unitPriceMinor,
-                          long lineTotalMinor, BigDecimal taxRate, long lineTaxMinor) {}
+                          long discountMinor, long lineTotalMinor, BigDecimal taxRate, long lineTaxMinor) {}
 
     public record SummaryRow(String orderNumber, String status, Instant createdAt, long totalMinor, String currency,
                              long itemCount) {}
@@ -52,7 +52,7 @@ public class OrderStore {
     private static final RowMapper<ItemRow> ITEM = (rs, i) -> new ItemRow(rs.getObject("variant_id", UUID.class),
         rs.getObject("product_id", UUID.class), rs.getString("product_name"), rs.getString("variant_name"), rs.getString("sku"),
         rs.getString("attributes"), rs.getInt("quantity"), rs.getLong("list_unit_price_minor"), rs.getLong("unit_price_minor"),
-        rs.getLong("line_total_minor"), rs.getBigDecimal("tax_rate_percent"), rs.getLong("line_tax_minor"));
+        rs.getLong("discount_minor"), rs.getLong("line_total_minor"), rs.getBigDecimal("tax_rate_percent"), rs.getLong("line_tax_minor"));
 
     private final JdbcTemplate jdbc;
 
@@ -90,11 +90,16 @@ public class OrderStore {
     public void insertItem(UUID orderId, int lineNo, OrderSnapshot.Item i, String attributesJson) {
         jdbc.update("""
             insert into order_items (id, order_id, line_no, variant_id, product_id, product_name, variant_name, sku, attributes,
-                quantity, list_unit_price_minor, unit_price_minor, line_total_minor, tax_rate_percent, line_tax_minor)
-            values (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?)
+                quantity, list_unit_price_minor, unit_price_minor, discount_minor, line_total_minor, tax_rate_percent, line_tax_minor)
+            values (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?, ?)
             """, UUID.randomUUID(), orderId, lineNo, i.variantId(), i.productId(), i.productName(), i.variantName(), i.sku(),
-            attributesJson, i.quantity(), i.listUnitPriceMinor(), i.unitPriceMinor(), i.lineTotalMinor(), i.taxRatePercent(),
-            i.lineTaxMinor());
+            attributesJson, i.quantity(), i.listUnitPriceMinor(), i.unitPriceMinor(), i.discountMinor(), i.lineTotalMinor(),
+            i.taxRatePercent(), i.lineTaxMinor());
+    }
+
+    public void insertDiscount(UUID orderId, int seq, OrderSnapshot.Discount d) {
+        jdbc.update("insert into order_discounts (id, order_id, seq, promotion_id, promotion_name, coupon_code, discount_minor) "
+            + "values (?, ?, ?, ?, ?, ?, ?)", UUID.randomUUID(), orderId, seq, d.promotionId(), d.name(), d.couponCode(), d.discountMinor());
     }
 
     public void addHistory(UUID orderId, String from, String to, String reason, String actorType, UUID actorId) {
@@ -140,8 +145,15 @@ public class OrderStore {
 
     public List<ItemRow> items(UUID orderId) {
         return jdbc.query("select variant_id, product_id, product_name, variant_name, sku, attributes::text as attributes, quantity, "
-            + "list_unit_price_minor, unit_price_minor, line_total_minor, tax_rate_percent, line_tax_minor "
+            + "list_unit_price_minor, unit_price_minor, discount_minor, line_total_minor, tax_rate_percent, line_tax_minor "
             + "from order_items where order_id = ? order by line_no", ITEM, orderId);
+    }
+
+    public List<OrderSnapshot.Discount> discounts(UUID orderId) {
+        return jdbc.query("select promotion_id, promotion_name, coupon_code, discount_minor from order_discounts "
+                + "where order_id = ? order by seq",
+            (rs, i) -> new OrderSnapshot.Discount(rs.getObject("promotion_id", UUID.class), rs.getString("promotion_name"),
+                rs.getString("coupon_code"), rs.getLong("discount_minor")), orderId);
     }
 
     public List<SummaryRow> summaries(UUID customerId, int limit, int offset) {

@@ -53,6 +53,8 @@ app:
   orders:
     number-prefix: ${ORDER_NUMBER_PREFIX:SP}   # 2-5 büyük harf
     reservation-ttl-minutes: 30
+  pricing:
+    max-total-discount-percent: 70   # bir siparişte tüm kampanyaların toplam indirim üst sınırı (kalem toplamının yüzdesi)
   storage:
     endpoint: ${STORAGE_ENDPOINT:http://localhost:9000}
     region: ${STORAGE_REGION:us-east-1}

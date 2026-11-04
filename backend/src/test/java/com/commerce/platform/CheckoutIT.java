@@ -64,6 +64,10 @@ class CheckoutIT {
     @BeforeEach
     void setUp() {
         // Bu testler kargo yöntemlerinin tam kontrolünü ister (diğer test sınıflarından kalanlar karışmasın).
+        jdbc.update("delete from promotion_redemptions");
+        jdbc.update("delete from promotion_targets");
+        jdbc.update("delete from promotion_groups");
+        jdbc.update("delete from promotions");
         jdbc.update("delete from shipping_methods");
         method("ARAS_STD", "ARAS", 5990, 50000L, false, true, 10);
         method("YURTICI_STD", "YURTICI", 6990, 75000L, false, true, 20);
@@ -370,7 +374,7 @@ class CheckoutIT {
             futures.add(pool.submit(() -> {
                 start.await();
                 return checkout.create(new CheckoutContext(a.id(), null),
-                    new CreateSessionRequest(null, null, UUID.fromString(addressId), null, null));
+                    new CreateSessionRequest(null, null, UUID.fromString(addressId), null, null, null));
             }));
         }
         start.countDown();

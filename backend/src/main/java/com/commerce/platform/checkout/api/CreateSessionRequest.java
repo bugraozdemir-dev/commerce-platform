@@ -10,10 +10,12 @@ import java.util.UUID;
  * Müşteri: savedAddressId YA DA shippingAddress (ikisi birden/hiçbiri geçersiz); e-posta hesaptan alınır.
  * Misafir: email + shippingAddress zorunlu. billingAddress verilmezse teslimat adresiyle aynıdır.
  * shippingMethodCode verilmezse varsayılan bayraklı, yoksa en ucuz yöntem seçilir.
+ * couponCode verilirse geçerli olmalıdır (INVALID ise 409 COUPON_INVALID); başka bir kampanya daha avantajlıysa kupon uygulanmaz ama hak harcanmaz.
  */
 public record CreateSessionRequest(
     @Size(max = 30) String shippingMethodCode,
     @Email @Size(max = 254) @Pattern(regexp = "^[!-~]+$", message = "E-posta adresi yalnızca ASCII karakter içermeli") String email,
     UUID savedAddressId,
     @Valid AddressInput shippingAddress,
-    @Valid AddressInput billingAddress) {}
+    @Valid AddressInput billingAddress,
+    @Size(max = 40) String couponCode) {}

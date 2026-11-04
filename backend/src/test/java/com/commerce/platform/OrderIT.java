@@ -73,6 +73,10 @@ class OrderIT {
 
     @BeforeEach
     void setUp() {
+        jdbc.update("delete from promotion_redemptions");
+        jdbc.update("delete from promotion_targets");
+        jdbc.update("delete from promotion_groups");
+        jdbc.update("delete from promotions");
         jdbc.update("delete from shipping_methods");
         method("ARAS_STD", "ARAS", 5990, 50000L, 10);
         String s = UUID.randomUUID().toString().substring(0, 8).toUpperCase();

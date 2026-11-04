@@ -31,13 +31,14 @@ class CheckoutController {
         this.cookies = cookies;
     }
 
-    @Operation(summary = "Teklif önizlemesi (kaydedilmez): kalemler, kargo seçenekleri, KDV dahil toplamlar. "
-        + "shippingMethod verilmezse varsayılan bayraklı, yoksa en ucuz yöntem. 409: CART_EMPTY, NO_SHIPPING_METHOD; 400: INVALID_SHIPPING_METHOD.")
+    @Operation(summary = "Teklif önizlemesi (kaydedilmez): kalemler, kampanya indirimleri, kargo seçenekleri, KDV dahil toplamlar. "
+        + "shippingMethod verilmezse varsayılan bayraklı, yoksa en ucuz yöntem. coupon verilirse sonucu 'coupon' alanında "
+        + "(APPLIED | SUPERSEDED | INVALID + neden) gelir. 409: CART_EMPTY, NO_SHIPPING_METHOD; 400: INVALID_SHIPPING_METHOD.")
     @GetMapping("/quote")
     QuoteView quote(@AuthenticationPrincipal CustomerPrincipal me, @RequestParam(required = false) String shippingMethod,
-                    HttpServletRequest req, HttpServletResponse res) {
+                    @RequestParam(required = false) String coupon, HttpServletRequest req, HttpServletResponse res) {
         CheckoutContext ctx = ctx(me, req);
-        QuoteView view = checkout.quote(ctx, shippingMethod);
+        QuoteView view = checkout.quote(ctx, shippingMethod, coupon);
         afterCartRead(me, ctx, res);
         return view;
     }
