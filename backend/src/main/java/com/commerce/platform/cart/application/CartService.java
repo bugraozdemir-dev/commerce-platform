@@ -238,4 +238,24 @@ public class CartService {
             throw new IllegalStateException(e);
         }
     }
+
+    /** Sipariş sonrası: yalnızca sipariş edilen miktarlar sepetten düşülür (sonradan eklenenler kalır). */
+    @Transactional
+    public void consume(CartContext ctx, Map<UUID, Integer> ordered) {
+        Resolved r = resolve(ctx, false);
+        if (r.cartId() == null) {
+            return;
+        }
+        store.lock(r.cartId());
+        Map<UUID, Integer> current = quantities(r.cartId());
+        ordered.forEach((variantId, quantity) -> {
+            int left = current.getOrDefault(variantId, 0) - quantity;
+            if (left > 0) {
+                store.setQuantity(r.cartId(), variantId, left);
+            } else {
+                store.removeItem(r.cartId(), variantId);
+            }
+        });
+        store.touch(r.cartId());
+    }
 }

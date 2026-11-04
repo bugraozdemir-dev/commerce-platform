@@ -10,6 +10,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import com.commerce.platform.checkout.application.CheckoutService.ConfirmResult;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -60,6 +62,18 @@ class CheckoutController {
         SessionResponse session = checkout.get(ctx, id);
         afterCartRead(me, ctx, res);
         return session;
+    }
+
+    @Operation(summary = "Teklifi siparişe çevir (PENDING_PAYMENT) ve stoğu 30 dk ayır. İlk çağrı 201, tekrarı aynı siparişle 200 (idempotent). "
+        + "409: PRICE_CHANGED, QUOTE_EXPIRED, ITEM_UNAVAILABLE, INSUFFICIENT_STOCK (SKU bazlı ayrıntı), SESSION_NOT_CONFIRMABLE. Başkasının oturumu 404.")
+    @PostMapping("/sessions/{id}/confirm")
+    ResponseEntity<ConfirmResponse> confirm(@AuthenticationPrincipal CustomerPrincipal me, @PathVariable UUID id,
+                                            HttpServletRequest req, HttpServletResponse res) {
+        CheckoutContext ctx = ctx(me, req);
+        ConfirmResult result = checkout.confirm(ctx, id);
+        afterCartRead(me, ctx, res);
+        return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
+            .body(new ConfirmResponse(result.order(), result.guestAccessToken()));
     }
 
     private CheckoutContext ctx(CustomerPrincipal me, HttpServletRequest req) {

@@ -6,6 +6,7 @@ import com.commerce.platform.cart.application.CartService;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** Diğer modüllerin sepeti okuma noktası. Fiyat içermez (fiyat için bkz. pricing). Okuma, misafir sepetinin birleştirilmesini de tetikler. */
@@ -37,5 +38,10 @@ public class CartAccess {
             .map(l -> new Item(l.variantId(), l.productId(), l.productName(), l.productSlug(), l.sku(), l.variantName(),
                 l.quantity(), l.availableQuantity(), l.issue()))
             .toList());
+    }
+
+    /** Sipariş sonrası, sipariş edilen miktarları sepetten düşer. */
+    public void consume(UUID customerId, String guestKey, Map<UUID, Integer> ordered) {
+        carts.consume(new CartContext(customerId, guestKey), ordered);
     }
 }

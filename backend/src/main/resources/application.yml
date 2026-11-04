@@ -50,6 +50,9 @@ app:
     poll-interval-ms: 5000
   checkout:
     quote-ttl-minutes: 15
+  orders:
+    number-prefix: ${ORDER_NUMBER_PREFIX:SP}   # 2-5 büyük harf
+    reservation-ttl-minutes: 30
   storage:
     endpoint: ${STORAGE_ENDPOINT:http://localhost:9000}
     region: ${STORAGE_REGION:us-east-1}

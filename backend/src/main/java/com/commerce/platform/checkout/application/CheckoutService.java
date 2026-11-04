@@ -1,9 +1,12 @@
 package com.commerce.platform.checkout.application;
 
 import com.commerce.platform.cart.CartAccess;
+import com.commerce.platform.catalog.VariantLookup;
 import com.commerce.platform.checkout.api.*;
+import com.commerce.platform.checkout.domain.CheckoutStatus;
 import com.commerce.platform.checkout.infrastructure.CheckoutStore;
 import com.commerce.platform.identity.CustomerDirectory;
+import com.commerce.platform.orders.*;
 import com.commerce.platform.shared.ApiException;
 import com.commerce.platform.shared.Hashing;
 import com.commerce.platform.shared.PhoneNumbers;
@@ -16,25 +19,32 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.util.Locale;
-import java.util.UUID;
+import java.util.*;
 
 @Service
 public class CheckoutService {
+
+    /** created: bu çağrıda yeni sipariş oluştu mu (false: oturumun mevcut siparişi döndü). */
+    public record ConfirmResult(OrderView order, String guestAccessToken, boolean created) {}
 
     private final CartAccess cart;
     private final QuoteCalculator calculator;
     private final CheckoutStore store;
     private final CustomerDirectory directory;
+    private final VariantLookup catalog;
+    private final Orders orders;
     private final ObjectMapper mapper;
     private final int quoteTtlSeconds;
 
     CheckoutService(CartAccess cart, QuoteCalculator calculator, CheckoutStore store, CustomerDirectory directory,
-                    ObjectMapper mapper, @Value("${app.checkout.quote-ttl-minutes:15}") int ttlMinutes) {
+                    VariantLookup catalog, Orders orders, ObjectMapper mapper,
+                    @Value("${app.checkout.quote-ttl-minutes:15}") int ttlMinutes) {
         this.cart = cart;
         this.calculator = calculator;
         this.store = store;
         this.directory = directory;
+        this.catalog = catalog;
+        this.orders = orders;
         this.mapper = mapper;
         this.quoteTtlSeconds = ttlMinutes * 60;
     }
@@ -116,7 +126,105 @@ public class CheckoutService {
         return toResponse(row);
     }
 
+    /**
+     * Teklifi siparişe çevirir (ADR-0019). Tek işlem: oturum kilitlenir, fiyat yeniden doğrulanır, sipariş + stok rezervasyonu yazılır.
+     * Her hata işlemi geri alır; bu yüzden hata öncesinde kalıcı bir güncelleme (ör. oturumu EXPIRED yapmak) yapılmaz.
+     */
+    @Transactional
+    public ConfirmResult confirm(CheckoutContext ctx, UUID sessionId) {
+        if (ctx.customerId() == null && ctx.guestKey() == null) {
+            throw ApiException.notFound("Ödeme oturumu");
+        }
+        String guestHash = ctx.customerId() == null ? Hashing.sha256Hex(ctx.guestKey()) : null;
+        CheckoutStore.Row row = store.findForUpdate(sessionId, ctx.customerId(), guestHash)
+            .orElseThrow(() -> ApiException.notFound("Ödeme oturumu"));
+
+        Optional<OrderView> existing = orders.findByCheckoutSession(sessionId); // idempotent: oturum başına tek sipariş
+        if (existing.isPresent()) {
+            String token = ctx.customerId() == null ? orders.issueGuestToken(existing.get().id()) : null;
+            return new ConfirmResult(existing.get(), token, false);
+        }
+        if ("EXPIRED".equals(row.status()) || ("QUOTED".equals(row.status()) && !row.expiresAt().isAfter(Instant.now()))) {
+            throw ApiException.conflict("QUOTE_EXPIRED", "Teklifin süresi doldu. Lütfen yeni bir ödeme oturumu başlatın.");
+        }
+        if (!CheckoutStatus.valueOf(row.status()).canTransitionTo(CheckoutStatus.PROCESSING)) {
+            throw ApiException.conflict("SESSION_NOT_CONFIRMABLE", "Bu ödeme oturumu onaylanamaz.");
+        }
+
+        try {
+            CheckoutQuote saved = mapper.readValue(row.quote(), CheckoutQuote.class);
+            List<UUID> variantIds = saved.lines().stream().map(QuoteLine::variantId).toList();
+            Map<UUID, VariantLookup.VariantInfo> infos = catalog.describe(variantIds);
+            Map<String, String> unavailable = new LinkedHashMap<>();
+            for (QuoteLine line : saved.lines()) {
+                VariantLookup.VariantInfo info = infos.get(line.variantId());
+                if (info == null || !info.sellable()) {
+                    unavailable.put(line.sku(), "Artık satışta değil");
+                }
+            }
+            if (!unavailable.isEmpty()) {
+                throw ApiException.conflict("ITEM_UNAVAILABLE", "Bazı ürünler artık satışta değil.", unavailable);
+            }
+
+            // Fiyat/kargo/KDV yeniden hesaplanır ve teklif özetiyle karşılaştırılır; fark varsa sipariş oluşmaz.
+            List<CartAccess.Item> items = saved.lines().stream()
+                .map(l -> new CartAccess.Item(l.variantId(), l.productId(), l.productName(), l.productSlug(), l.sku(),
+                    l.variantName(), l.quantity(), 0, null)).toList();
+            QuoteView current;
+            try {
+                current = calculator.view(items, row.shippingMethodCode());
+            } catch (ApiException e) {
+                if ("INVALID_SHIPPING_METHOD".equals(e.code()) || "NO_SHIPPING_METHOD".equals(e.code())) {
+                    throw priceChanged();
+                }
+                throw e;
+            }
+            if (!Hashing.sha256Hex(mapper.writeValueAsString(current.quote())).equals(row.quoteHash())) {
+                throw priceChanged();
+            }
+
+            PlaceOrder command = new PlaceOrder(sessionId, ctx.customerId(), row.contactEmail(),
+                mapper.readValue(row.shippingAddress(), PostalAddress.class),
+                mapper.readValue(row.billingAddress(), PostalAddress.class), toShipping(saved), toItems(saved, infos), toTotals(saved));
+            PlaceResult placed = orders.place(command); // stok yetmezse burada 409 INSUFFICIENT_STOCK ve her şey geri alınır
+
+            if (store.markProcessing(sessionId) != 1) {
+                throw new IllegalStateException("Oturum satırı kilitliyken durum güncellenemedi (tutarsızlık)");
+            }
+            Map<UUID, Integer> ordered = new LinkedHashMap<>();
+            saved.lines().forEach(l -> ordered.merge(l.variantId(), l.quantity(), Integer::sum));
+            cart.consume(ctx.customerId(), ctx.guestKey(), ordered);
+            return new ConfirmResult(placed.order(), placed.guestAccessToken(), true);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Checkout verisi okunamadı", e);
+        }
+    }
+
     // ---------- yardımcılar
+    private static ApiException priceChanged() {
+        return ApiException.conflict("PRICE_CHANGED",
+            "Fiyatlar ya da kargo ücreti değişti. Lütfen yeni teklifi inceleyip tekrar onaylayın.");
+    }
+
+    private static OrderSnapshot.Shipping toShipping(CheckoutQuote q) {
+        var s = q.shipping();
+        return new OrderSnapshot.Shipping(s.code(), s.name(), s.carrierCode(), s.feeMinor(), s.taxRatePercent(), s.taxMinor(),
+            s.estimatedDaysMin(), s.estimatedDaysMax());
+    }
+
+    private static List<OrderSnapshot.Item> toItems(CheckoutQuote q, Map<UUID, VariantLookup.VariantInfo> infos) {
+        return q.lines().stream().map(l -> new OrderSnapshot.Item(l.variantId(), l.productId(), l.productName(), l.variantName(),
+            l.sku(), infos.get(l.variantId()).attributes(), l.quantity(), l.listUnitPriceMinor(), l.unitPriceMinor(),
+            l.lineTotalMinor(), l.taxRatePercent(), l.lineTaxMinor())).toList();
+    }
+
+    private static OrderSnapshot.Totals toTotals(CheckoutQuote q) {
+        var t = q.totals();
+        return new OrderSnapshot.Totals(t.itemsSubtotalMinor(), t.discountMinor(), t.shippingMinor(), t.totalMinor(),
+            t.taxIncludedMinor(), t.taxBreakdown().stream().map(x -> new OrderSnapshot.Tax(x.ratePercent(), x.taxMinor())).toList(),
+            t.currency());
+    }
+
     private static void requireNotEmpty(CartAccess.Snapshot snapshot) {
         if (snapshot.isEmpty()) {
             throw ApiException.conflict("CART_EMPTY", "Sepetiniz boş.");

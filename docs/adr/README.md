@@ -20,3 +20,4 @@
 | 0016 | Checkout, kargo yöntemleri, Faz 3 planı |
 | 0017 | Checkout oturumları, teklif, vergi hesabı |
 | 0018 | Stok rezervasyonu ve depo tahsisi |
+| 0019 | Sipariş oluşturma |

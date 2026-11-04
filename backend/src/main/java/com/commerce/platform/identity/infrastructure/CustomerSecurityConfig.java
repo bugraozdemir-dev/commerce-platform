@@ -39,6 +39,7 @@ class CustomerSecurityConfig {
                 .hasRole("CUSTOMER")
                 .requestMatchers("/api/v1/cart", "/api/v1/cart/**").permitAll()
                 .requestMatchers("/api/v1/checkout", "/api/v1/checkout/**").permitAll()
+                .requestMatchers("/api/v1/orders/**").permitAll()
                 .requestMatchers("/api/v1/groups").hasRole("CUSTOMER")
                 .anyRequest().denyAll())
             .csrf(c -> c.csrfTokenRepository(csrfRepository).csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))

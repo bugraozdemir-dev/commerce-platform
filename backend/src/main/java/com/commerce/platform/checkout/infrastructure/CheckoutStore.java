@@ -74,4 +74,16 @@ public class CheckoutStore {
         return jdbc.update("update checkout_sessions set status = 'EXPIRED', updated_at = now() "
             + "where id = ? and status = 'QUOTED' and expires_at <= now()", id);
     }
+
+    /** Onay sırasında oturum satırını kilitler: aynı oturumun eşzamanlı onayları sıraya girer. */
+    public Optional<Row> findForUpdate(UUID id, UUID customerId, String guestKeyHash) {
+        String ownerColumn = customerId != null ? "customer_id" : "guest_key_hash";
+        Object owner = customerId != null ? customerId : guestKeyHash;
+        return jdbc.query("select " + COLUMNS + " from checkout_sessions where id = ? and " + ownerColumn + " = ? for update",
+            ROW, id, owner).stream().findFirst();
+    }
+
+    public int markProcessing(UUID id) {
+        return jdbc.update("update checkout_sessions set status = 'PROCESSING', updated_at = now() where id = ? and status = 'QUOTED'", id);
+    }
 }
