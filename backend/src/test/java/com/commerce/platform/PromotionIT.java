@@ -48,6 +48,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import({PostgresTestcontainersConfig.class, CapturingMailConfig.class})
 class PromotionIT {
 
+    private static final String CONSENT = ",\"distanceSalesAccepted\":true,\"distanceSalesVersion\":\"draft-1\"";
     private static final String QUOTE = "/api/v1/checkout/quote";
     private static final String SESSIONS = "/api/v1/checkout/sessions";
     private static final String ADDRESS = """
@@ -178,7 +179,7 @@ class PromotionIT {
 
     private String sessionBody(String coupon) {
         return "{\"email\":\"misafir@example.com\",\"shippingAddress\":" + ADDRESS
-            + (coupon == null ? "" : ",\"couponCode\":\"" + coupon + "\"") + "}";
+            + (coupon == null ? "" : ",\"couponCode\":\"" + coupon + "\"") + CONSENT + "}";
     }
 
     private Basket guestBasket(UUID variantId, int qty, String coupon) throws Exception {
@@ -209,7 +210,7 @@ class PromotionIT {
         String addressId = body(mvc.perform(post("/api/v1/me/addresses").with(csrf()).cookie(who.session())
             .contentType(MediaType.APPLICATION_JSON).content(address)).andExpect(status().isCreated()).andReturn()).get("id").asText();
         addToCart(who.session(), variantId, qty);
-        String sessionBody = "{\"savedAddressId\":\"" + addressId + "\"" + (coupon == null ? "" : ",\"couponCode\":\"" + coupon + "\"") + "}";
+        String sessionBody = "{\"savedAddressId\":\"" + addressId + "\"" + (coupon == null ? "" : ",\"couponCode\":\"" + coupon + "\"") + CONSENT + "}";
         String sessionId = body(mvc.perform(post(SESSIONS).with(csrf()).cookie(who.session()).contentType(MediaType.APPLICATION_JSON)
             .content(sessionBody)).andExpect(status().isCreated()).andReturn()).get("id").asText();
         MvcResult r = mvc.perform(post(SESSIONS + "/" + sessionId + "/confirm").with(csrf()).cookie(who.session()))

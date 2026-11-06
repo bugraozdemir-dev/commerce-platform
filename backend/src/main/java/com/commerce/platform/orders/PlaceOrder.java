@@ -7,4 +7,4 @@ import java.util.UUID;
 /** Checkout'un siparişe aktardığı anlık görüntü. customerId null ise misafir siparişidir. */
 public record PlaceOrder(UUID checkoutSessionId, UUID customerId, String contactEmail, PostalAddress shippingAddress,
                          PostalAddress billingAddress, OrderSnapshot.Shipping shipping, List<OrderSnapshot.Item> items,
-                         OrderSnapshot.Totals totals, List<OrderSnapshot.Discount> discounts) {}
+                         OrderSnapshot.Totals totals, List<OrderSnapshot.Discount> discounts, OrderSnapshot.Consent consent) {}

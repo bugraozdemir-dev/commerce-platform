@@ -138,6 +138,28 @@ public class StockReservations {
         return close(referenceId, "RELEASED", OPEN);
     }
 
+    /** commit'in hatasız sürümü: ACTIVE -> COMMITTED. Zaten COMMITTED ise true. Açık rezervasyon yoksa (süresi dolmuş/bırakılmış) false; istisna fırlatmaz. */
+    @Transactional
+    public boolean tryCommit(UUID referenceId) {
+        lockReference(referenceId);
+        int updated = jdbc.update("update stock_reservations set status = 'COMMITTED', expires_at = null, on_hold = false, "
+            + "updated_at = now() where reference_id = ? and status = 'ACTIVE'", referenceId);
+        if (updated > 0) {
+            return true;
+        }
+        Integer committed = jdbc.queryForObject("select count(*) from stock_reservations where reference_id = ? and status = 'COMMITTED'",
+            Integer.class, referenceId);
+        return committed != null && committed > 0;
+    }
+
+    /** Ödeme denemesi bitince (başarısız/iptal) bekleme işaretini kaldırır: normal süre dolumu yeniden işler. İdempotent. */
+    @Transactional
+    public void releaseHold(UUID referenceId) {
+        lockReference(referenceId);
+        jdbc.update("update stock_reservations set on_hold = false, updated_at = now() "
+            + "where reference_id = ? and status = 'ACTIVE' and on_hold", referenceId);
+    }
+
     /** Süresi dolmuş, bekleme işaretsiz ACTIVE rezervasyonları EXPIRED yapar. Referans başına ayrı işlem. İşlenen satır sayısını döner. */
     public int expireDue() {
         List<UUID> references = jdbc.queryForList("select distinct reference_id from stock_reservations where "

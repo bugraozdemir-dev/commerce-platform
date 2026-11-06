@@ -22,3 +22,4 @@
 | 0018 | Stok rezervasyonu ve depo tahsisi |
 | 0019 | Sipariş oluşturma |
 | 0020 | Kampanya motoru, kupon, grup indirimi |
+| 0021 | Ödemeler ve mesafeli satış onayı |

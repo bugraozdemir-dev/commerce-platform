@@ -56,8 +56,12 @@ class AccountRecoveryIT {
     @BeforeEach
     void setUp() {
         email = "r-" + UUID.randomUUID() + "@example.com";
-        mail.sent.clear();
         mail.fail = false;
+        int guard = 0;
+        while (worker.processBatch() > 0 && guard++ < 50) {
+            // önceki testlerden kalan bekleyen e-postaları boşalt
+        }
+        mail.sent.clear();
     }
 
     // ---------- yardımcılar

@@ -40,6 +40,7 @@ app:
   legal:
     terms-version: ${TERMS_VERSION:draft-1}                  # YER TUTUCU: gerçek metin sürümünü hukuk onayından sonra yazın
     marketing-version: ${MARKETING_CONSENT_VERSION:draft-1}
+    distance-sales-version: ${DISTANCE_SALES_VERSION:draft-1}   # YER TUTUCU: gerçek metin sürümünü hukuk onayından sonra yazın
   mail:
     from: ${MAIL_FROM:no-reply@localhost}
   public:
@@ -53,6 +54,13 @@ app:
   orders:
     number-prefix: ${ORDER_NUMBER_PREFIX:SP}   # 2-5 büyük harf
     reservation-ttl-minutes: 30
+  payments:
+    provider: ${PAYMENT_PROVIDER:sandbox}
+    return-url: ${PAYMENT_RETURN_URL:http://localhost:3000/odeme/sonuc}   # hosted checkout dönüş adresi (storefront, Faz 5)
+    max-attempts: 5
+    allow-sandbox-with-secure-cookies: false   # sandbox + SECURE_COOKIES=true birlikte açılmaz (yanlışlıkla canlıda sahte ödeme olmasın)
+    sandbox:
+      webhook-secret: ${SANDBOX_WEBHOOK_SECRET:sandbox-webhook-secret-change-me}
   pricing:
     max-total-discount-percent: 70   # bir siparişte tüm kampanyaların toplam indirim üst sınırı (kalem toplamının yüzdesi)
   storage:

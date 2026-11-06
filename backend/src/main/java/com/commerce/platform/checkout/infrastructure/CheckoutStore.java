@@ -15,19 +15,25 @@ public class CheckoutStore {
 
     public record Row(UUID id, UUID customerId, String guestKeyHash, String status, String contactEmail,
                       String shippingAddress, String billingAddress, String shippingMethodCode, String couponCode,
-                      String quote, String quoteHash, long totalMinor, String currency, Instant expiresAt, Instant createdAt) {}
+                      String quote, String quoteHash, long totalMinor, String currency, Instant expiresAt, Instant createdAt,
+                      String distanceSalesVersion, Instant distanceSalesAcceptedAt, String consentIp) {}
 
     private static final String COLUMNS = "id, customer_id, guest_key_hash, status, contact_email, "
         + "shipping_address::text as shipping_address, billing_address::text as billing_address, shipping_method_code, coupon_code, "
-        + "quote::text as quote, quote_hash, total_minor, currency, expires_at, created_at";
+        + "quote::text as quote, quote_hash, total_minor, currency, expires_at, created_at, "
+        + "distance_sales_version, distance_sales_accepted_at, consent_ip";
 
-    private static final RowMapper<Row> ROW = (rs, i) -> new Row(rs.getObject("id", UUID.class),
-        rs.getObject("customer_id", UUID.class), rs.getString("guest_key_hash"), rs.getString("status"),
-        rs.getString("contact_email"), rs.getString("shipping_address"), rs.getString("billing_address"),
-        rs.getString("shipping_method_code"), rs.getString("coupon_code"), rs.getString("quote"), rs.getString("quote_hash"),
-        rs.getLong("total_minor"), rs.getString("currency"),
-        rs.getObject("expires_at", OffsetDateTime.class).toInstant(),
-        rs.getObject("created_at", OffsetDateTime.class).toInstant());
+    private static final RowMapper<Row> ROW = (rs, i) -> {
+        OffsetDateTime accepted = rs.getObject("distance_sales_accepted_at", OffsetDateTime.class);
+        return new Row(rs.getObject("id", UUID.class),
+            rs.getObject("customer_id", UUID.class), rs.getString("guest_key_hash"), rs.getString("status"),
+            rs.getString("contact_email"), rs.getString("shipping_address"), rs.getString("billing_address"),
+            rs.getString("shipping_method_code"), rs.getString("coupon_code"), rs.getString("quote"), rs.getString("quote_hash"),
+            rs.getLong("total_minor"), rs.getString("currency"),
+            rs.getObject("expires_at", OffsetDateTime.class).toInstant(),
+            rs.getObject("created_at", OffsetDateTime.class).toInstant(),
+            rs.getString("distance_sales_version"), accepted == null ? null : accepted.toInstant(), rs.getString("consent_ip"));
+    };
 
     private final JdbcTemplate jdbc;
 
@@ -51,14 +57,15 @@ public class CheckoutStore {
 
     public UUID insert(UUID customerId, String guestKeyHash, String email, String shippingJson, String billingJson,
                        String shippingMethodCode, String couponCode, String quoteJson, String quoteHash, long totalMinor,
-                       String currency, int ttlSeconds) {
+                       String currency, int ttlSeconds, String distanceSalesVersion, String consentIp) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
             insert into checkout_sessions (id, customer_id, guest_key_hash, status, contact_email, shipping_address,
-                billing_address, shipping_method_code, coupon_code, quote, quote_hash, total_minor, currency, expires_at)
-            values (?, ?, ?, 'QUOTED', ?, ?::jsonb, ?::jsonb, ?, ?, ?::jsonb, ?, ?, ?, now() + make_interval(secs => ?))
+                billing_address, shipping_method_code, coupon_code, quote, quote_hash, total_minor, currency, expires_at,
+                distance_sales_version, distance_sales_accepted_at, consent_ip)
+            values (?, ?, ?, 'QUOTED', ?, ?::jsonb, ?::jsonb, ?, ?, ?::jsonb, ?, ?, ?, now() + make_interval(secs => ?), ?, now(), ?)
             """, id, customerId, guestKeyHash, email, shippingJson, billingJson, shippingMethodCode, couponCode, quoteJson,
-            quoteHash, totalMinor, currency, (double) ttlSeconds);
+            quoteHash, totalMinor, currency, (double) ttlSeconds, distanceSalesVersion, consentIp);
         return id;
     }
 

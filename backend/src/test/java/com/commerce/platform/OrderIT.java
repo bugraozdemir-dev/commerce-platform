@@ -49,6 +49,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import({PostgresTestcontainersConfig.class, CapturingMailConfig.class})
 class OrderIT {
 
+    private static final String CONSENT = ",\"distanceSalesAccepted\":true,\"distanceSalesVersion\":\"draft-1\"";
+
+    private String saved(String addressId) {
+        return "{\"savedAddressId\":\"" + addressId + "\"" + CONSENT + "}";
+    }
     private static final String SESSIONS = "/api/v1/checkout/sessions";
     private static final String NUMBER = "SP-\\d{4}-\\d{6,}";
     private static final String ADDRESS = """
@@ -81,6 +86,10 @@ class OrderIT {
         method("ARAS_STD", "ARAS", 5990, 50000L, 10);
         String s = UUID.randomUUID().toString().substring(0, 8).toUpperCase();
         warehouseId = warehouses.save(new Warehouse("O" + s, "Depo " + s, "İstanbul", null)).getId();
+        int guard = 0;
+        while (worker.processBatch() > 0 && guard++ < 50) {
+            // önceki testlerden kalan bekleyen e-postaları boşalt: sayımlar yalnızca bu testin e-postalarına bağlı olsun
+        }
         mail.sent.clear();
     }
 
@@ -130,7 +139,7 @@ class OrderIT {
     }
 
     private String guestBody() {
-        return "{\"email\":\"misafir@example.com\",\"shippingAddress\":" + ADDRESS + "}";
+        return "{\"email\":\"misafir@example.com\",\"shippingAddress\":" + ADDRESS + CONSENT + "}";
     }
 
     private Basket guestBasket(UUID variantId, int qty) throws Exception {
@@ -186,7 +195,7 @@ class OrderIT {
         mvc.perform(post("/api/v1/cart/items").with(csrf()).cookie(who.session()).contentType(MediaType.APPLICATION_JSON)
             .content("{\"variantId\":\"" + variantId + "\",\"quantity\":" + qty + "}")).andExpect(status().isOk());
         String sessionId = body(mvc.perform(post(SESSIONS).with(csrf()).cookie(who.session()).contentType(MediaType.APPLICATION_JSON)
-            .content("{\"savedAddressId\":\"" + addressId + "\"}")).andExpect(status().isCreated()).andReturn()).get("id").asText();
+            .content(saved(addressId))).andExpect(status().isCreated()).andReturn()).get("id").asText();
         MvcResult r = mvc.perform(post(SESSIONS + "/" + sessionId + "/confirm").with(csrf()).cookie(who.session()))
             .andExpect(status().isCreated()).andExpect(jsonPath("$.guestAccessToken").doesNotExist()).andReturn();
         return body(r).get("order").get("orderNumber").asText();
@@ -517,5 +526,15 @@ class OrderIT {
 
     private String orderStatus(String orderNumber) {
         return jdbc.queryForObject("select status from orders where order_number = ?", String.class, orderNumber);
+    }
+
+    @Test
+    void theOrderRecordsTheDistanceSalesAcceptance() throws Exception {
+        MvcResult r = confirm(guestBasket(variant(10, 10000), 1)).andExpect(status().isCreated()).andReturn();
+        String number = body(r).get("order").get("orderNumber").asText();
+        assertThat(jdbc.queryForObject("select distance_sales_version from orders where order_number = ?", String.class, number))
+            .isEqualTo("draft-1");
+        assertThat(jdbc.queryForObject("select distance_sales_accepted_at is not null and consent_ip is not null "
+            + "from orders where order_number = ?", Boolean.class, number)).isTrue();
     }
 }

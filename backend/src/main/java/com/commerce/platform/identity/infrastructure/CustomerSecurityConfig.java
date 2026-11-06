@@ -37,12 +37,14 @@ class CustomerSecurityConfig {
                     "/api/v1/auth/verify-email", "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password").permitAll()
                 .requestMatchers("/api/v1/auth/logout", "/api/v1/auth/resend-verification", "/api/v1/me", "/api/v1/me/**")
                 .hasRole("CUSTOMER")
+                .requestMatchers("/api/v1/groups").hasRole("CUSTOMER")
                 .requestMatchers("/api/v1/cart", "/api/v1/cart/**").permitAll()
                 .requestMatchers("/api/v1/checkout", "/api/v1/checkout/**").permitAll()
                 .requestMatchers("/api/v1/orders/**").permitAll()
-                .requestMatchers("/api/v1/groups").hasRole("CUSTOMER")
+                .requestMatchers(HttpMethod.POST, "/api/v1/payments/webhooks/**").permitAll() // kimlik doğrulama imza iledir
                 .anyRequest().denyAll())
-            .csrf(c -> c.csrfTokenRepository(csrfRepository).csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
+            .csrf(c -> c.csrfTokenRepository(csrfRepository).csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
+                .ignoringRequestMatchers("/api/v1/payments/webhooks/**")) // sağlayıcının sunucusu çerez/CSRF taşımaz
             .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)
             .httpBasic(b -> b.disable())
             .formLogin(f -> f.disable())

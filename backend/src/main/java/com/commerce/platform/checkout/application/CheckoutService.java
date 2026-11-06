@@ -9,10 +9,7 @@ import com.commerce.platform.identity.CustomerDirectory;
 import com.commerce.platform.orders.*;
 import com.commerce.platform.pricing.CartPricing;
 import com.commerce.platform.pricing.PromotionRedemptions;
-import com.commerce.platform.shared.ApiException;
-import com.commerce.platform.shared.Hashing;
-import com.commerce.platform.shared.PhoneNumbers;
-import com.commerce.platform.shared.PostalAddress;
+import com.commerce.platform.shared.*;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
@@ -38,10 +35,12 @@ public class CheckoutService {
     private final PromotionRedemptions redemptions;
     private final ObjectMapper mapper;
     private final int quoteTtlSeconds;
+    private final String distanceSalesVersion;
 
     CheckoutService(CartAccess cart, QuoteCalculator calculator, CheckoutStore store, CustomerDirectory directory,
                     VariantLookup catalog, Orders orders, PromotionRedemptions redemptions, ObjectMapper mapper,
-                    @Value("${app.checkout.quote-ttl-minutes:15}") int ttlMinutes) {
+                    @Value("${app.checkout.quote-ttl-minutes:15}") int ttlMinutes,
+                    @Value("${app.legal.distance-sales-version}") String distanceSalesVersion) {
         this.cart = cart;
         this.calculator = calculator;
         this.store = store;
@@ -51,6 +50,12 @@ public class CheckoutService {
         this.redemptions = redemptions;
         this.mapper = mapper;
         this.quoteTtlSeconds = ttlMinutes * 60;
+        this.distanceSalesVersion = distanceSalesVersion;
+    }
+
+    /** İstemcinin onay isteğinde göndermesi gereken güncel sözleşme sürümü. */
+    public String distanceSalesVersion() {
+        return distanceSalesVersion;
     }
 
     /** Önizleme: kaydedilmez. Kupon verildiyse sonucu (neden dahil) yanıtta görünür. */
@@ -111,6 +116,14 @@ public class CheckoutService {
         }
         PostalAddress billing = r.billingAddress() == null ? shipping : toAddress(r.billingAddress());
 
+        if (!r.distanceSalesAccepted()) {
+            throw ApiException.badRequest("DISTANCE_SALES_NOT_ACCEPTED",
+                "Devam etmek için Ön Bilgilendirme Formu ve Mesafeli Satış Sözleşmesi'ni kabul etmelisiniz.");
+        }
+        if (!distanceSalesVersion.equals(r.distanceSalesVersion())) {
+            throw ApiException.conflict("TERMS_VERSION_MISMATCH", "Sözleşme metni güncellendi. Sayfayı yenileyip tekrar onaylayın.");
+        }
+
         String guestHash = ctx.customerId() == null ? Hashing.sha256Hex(ctx.guestKey()) : null;
         String ownerKey = ctx.customerId() != null ? "c:" + ctx.customerId() : "g:" + guestHash;
         try {
@@ -119,7 +132,8 @@ public class CheckoutService {
             store.expireActive(ctx.customerId(), guestHash);
             UUID id = store.insert(ctx.customerId(), guestHash, email, mapper.writeValueAsString(shipping),
                 mapper.writeValueAsString(billing), view.selectedShippingCode(), couponToStore, quoteJson,
-                Hashing.sha256Hex(quoteJson), view.quote().totals().totalMinor(), view.quote().totals().currency(), quoteTtlSeconds);
+                Hashing.sha256Hex(quoteJson), view.quote().totals().totalMinor(), view.quote().totals().currency(), quoteTtlSeconds,
+                distanceSalesVersion, RequestIp.current());
             return toResponse(store.find(id, ctx.customerId(), guestHash).orElseThrow());
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Checkout verisi serileştirilemedi", e);
@@ -200,7 +214,8 @@ public class CheckoutService {
             PlaceOrder command = new PlaceOrder(sessionId, ctx.customerId(), row.contactEmail(),
                 mapper.readValue(row.shippingAddress(), PostalAddress.class),
                 mapper.readValue(row.billingAddress(), PostalAddress.class), toShipping(saved), toItems(saved, infos),
-                toTotals(saved), toDiscounts(saved));
+                toTotals(saved), toDiscounts(saved),
+                new OrderSnapshot.Consent(row.distanceSalesVersion(), row.distanceSalesAcceptedAt(), row.consentIp()));
             PlaceResult placed = orders.place(command); // stok yetmezse burada 409 INSUFFICIENT_STOCK ve her şey geri alınır
             redemptions.redeem(placed.order().id(), ctx.customerId(), toRedemptions(saved)); // limit aşıldıysa 409 PRICE_CHANGED, hepsi geri alınır
 

@@ -42,7 +42,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @Import(PostgresTestcontainersConfig.class)
 class CheckoutIT {
+    private static final String CONSENT = ",\"distanceSalesAccepted\":true,\"distanceSalesVersion\":\"draft-1\"";
 
+    private String saved(String addressId) {
+        return "{\"savedAddressId\":\"" + addressId + "\"" + CONSENT + "}";
+    }
     private static final String QUOTE = "/api/v1/checkout/quote";
     private static final String SESSIONS = "/api/v1/checkout/sessions";
     private static final String ADDRESS = """
@@ -124,7 +128,7 @@ class CheckoutIT {
     }
 
     private String guestBody() {
-        return "{\"email\":\"misafir@example.com\",\"shippingAddress\":" + ADDRESS + "}";
+        return "{\"email\":\"misafir@example.com\",\"shippingAddress\":" + ADDRESS + CONSENT + "}";
     }
 
     private String sessionId(ResultActions created) throws Exception {
@@ -262,7 +266,7 @@ class CheckoutIT {
         String key = addAsGuest(variant(10, 10000), 1);
         String billing = ADDRESS.replace("Moda Cad. No:1 D:2", "Fatura Sk. No:9").replace("Ayşe Yılmaz", "Örnek Ltd.");
         createSession(new Cookie[] {guest(key)},
-            "{\"email\":\"misafir@example.com\",\"shippingAddress\":" + ADDRESS + ",\"billingAddress\":" + billing + "}")
+            "{\"email\":\"misafir@example.com\",\"shippingAddress\":" + ADDRESS + ",\"billingAddress\":" + billing + CONSENT + "}")
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.shippingAddress.addressLine").value("Moda Cad. No:1 D:2"))
             .andExpect(jsonPath("$.billingAddress.addressLine").value("Fatura Sk. No:9"))
@@ -276,7 +280,7 @@ class CheckoutIT {
         String addressId = savedAddress(a);
         addAsCustomer(a, variant(10, 10000), 1);
 
-        createSession(new Cookie[] {a.session()}, "{\"savedAddressId\":\"" + addressId + "\"}").andExpect(status().isCreated())
+        createSession(new Cookie[] {a.session()}, saved(addressId)).andExpect(status().isCreated())
             .andExpect(jsonPath("$.contactEmail").value(a.email()))
             .andExpect(jsonPath("$.shippingAddress.phone").value("+905321234567"))
             .andExpect(jsonPath("$.shippingAddress.district").value("Kadıköy"));
@@ -295,10 +299,10 @@ class CheckoutIT {
         createSession(mine, "{\"savedAddressId\":\"" + addressId + "\",\"shippingAddress\":" + ADDRESS + "}")
             .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("ADDRESS_AMBIGUOUS"));
         // Başkasının kayıtlı adresi kullanılamaz:
-        createSession(new Cookie[] {stranger.session()}, "{\"savedAddressId\":\"" + addressId + "\"}")
+        createSession(new Cookie[] {stranger.session()}, saved(addressId))
             .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("ADDRESS_NOT_FOUND"));
         // Başkasının oturumu okunamaz:
-        String id = sessionId(createSession(mine, "{\"savedAddressId\":\"" + addressId + "\"}").andExpect(status().isCreated()));
+        String id = sessionId(createSession(mine, saved(addressId)).andExpect(status().isCreated()));
         mvc.perform(get(SESSIONS + "/" + id).cookie(stranger.session())).andExpect(status().isNotFound());
     }
 
@@ -310,7 +314,7 @@ class CheckoutIT {
         String addressId = savedAddress(a);
 
         MvcResult r = mvc.perform(post(SESSIONS).with(csrf()).cookie(a.session(), guest(key))
-                .contentType(MediaType.APPLICATION_JSON).content("{\"savedAddressId\":\"" + addressId + "\"}"))
+                .contentType(MediaType.APPLICATION_JSON).content(saved(addressId)))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.quote.lines[0].quantity").value(2)).andReturn();
         assertThat(r.getResponse().getHeaders("Set-Cookie").stream()
@@ -374,7 +378,7 @@ class CheckoutIT {
             futures.add(pool.submit(() -> {
                 start.await();
                 return checkout.create(new CheckoutContext(a.id(), null),
-                    new CreateSessionRequest(null, null, UUID.fromString(addressId), null, null, null));
+                    new CreateSessionRequest(null, null, UUID.fromString(addressId), null, null, null, true, "draft-1"));
             }));
         }
         start.countDown();
@@ -387,5 +391,35 @@ class CheckoutIT {
             .isEqualTo(threads);
         assertThat(jdbc.queryForObject("select count(*) from checkout_sessions where customer_id = ? and status = 'QUOTED'",
             Integer.class, a.id())).isEqualTo(1);
+    }
+
+    @Test
+    void theDistanceSalesAgreementMustBeAcceptedInTheCurrentVersion() throws Exception {
+        String key = addAsGuest(variant(10, 10000), 1);
+        Cookie[] c = {guest(key)};
+        String base = "{\"email\":\"misafir@example.com\",\"shippingAddress\":" + ADDRESS;
+
+        createSession(c, base + "}").andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("DISTANCE_SALES_NOT_ACCEPTED"));
+        createSession(c, base + ",\"distanceSalesAccepted\":false,\"distanceSalesVersion\":\"draft-1\"}").andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("DISTANCE_SALES_NOT_ACCEPTED"));
+        createSession(c, base + ",\"distanceSalesAccepted\":true,\"distanceSalesVersion\":\"eski-surum\"}").andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("TERMS_VERSION_MISMATCH"));
+        createSession(c, base + ",\"distanceSalesAccepted\":true}").andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("TERMS_VERSION_MISMATCH"));
+        assertThat(jdbc.queryForObject("select count(*) from checkout_sessions where contact_email = 'misafir@example.com' "
+            + "and created_at > now() - interval '1 minute' and guest_key_hash is not null and distance_sales_version is null", Integer.class)).isZero();
+
+        mvc.perform(get("/api/v1/checkout/terms")).andExpect(status().isOk()).andExpect(jsonPath("$.distanceSalesVersion").value("draft-1"));
+    }
+
+    @Test
+    void theAcceptanceIsStoredWithVersionTimeAndAddress() throws Exception {
+        String key = addAsGuest(variant(10, 10000), 1);
+        String id = sessionId(createSession(new Cookie[] {guest(key)}, guestBody()).andExpect(status().isCreated()));
+        assertThat(jdbc.queryForObject("select distance_sales_version from checkout_sessions where id = ?", String.class, UUID.fromString(id)))
+            .isEqualTo("draft-1");
+        assertThat(jdbc.queryForObject("select distance_sales_accepted_at is not null and consent_ip is not null "
+            + "from checkout_sessions where id = ?", Boolean.class, UUID.fromString(id))).isTrue();
     }
 }

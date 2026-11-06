@@ -3,6 +3,7 @@ package com.commerce.platform.checkout.api;
 import com.commerce.platform.cart.GuestCartCookies;
 import com.commerce.platform.checkout.application.CheckoutContext;
 import com.commerce.platform.checkout.application.CheckoutService;
+import com.commerce.platform.checkout.application.CheckoutService.ConfirmResult;
 import com.commerce.platform.identity.CustomerPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -11,10 +12,10 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import com.commerce.platform.checkout.application.CheckoutService.ConfirmResult;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Map;
 import java.util.UUID;
 
 /** Misafir (CART_KEY çerezi) ve müşteri (oturum) için ortak checkout uçları. */
@@ -53,6 +54,12 @@ class CheckoutController {
         SessionResponse session = checkout.create(ctx, body);
         afterCartRead(me, ctx, res);
         return session;
+    }
+
+    @Operation(summary = "Güncel Ön Bilgilendirme Formu ve Mesafeli Satış Sözleşmesi sürümü. Oturum oluştururken distanceSalesVersion olarak geri gönderilir.")
+    @GetMapping("/terms")
+    Map<String, String> terms() {
+        return Map.of("distanceSalesVersion", checkout.distanceSalesVersion());
     }
 
     @Operation(summary = "Checkout oturumu. Yalnızca sahibi görür; başkasınınki 404. Süresi dolan teklif EXPIRED döner.")

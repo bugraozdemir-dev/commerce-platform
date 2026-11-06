@@ -75,16 +75,20 @@ public class OrderStore {
                             String billingAddressJson) {
         OrderSnapshot.Totals t = c.totals();
         OrderSnapshot.Shipping s = c.shipping();
+        OrderSnapshot.Consent consent = c.consent();
         jdbc.update("""
             insert into orders (id, order_number, checkout_session_id, customer_id, contact_email, status, currency,
                 items_subtotal_minor, discount_minor, shipping_minor, total_minor, tax_included_minor, tax_breakdown,
                 shipping_method_code, shipping_method_name, carrier_code, shipping_tax_rate_percent, shipping_tax_minor,
-                estimated_days_min, estimated_days_max, shipping_address, billing_address)
-            values (?, ?, ?, ?, ?, 'PENDING_PAYMENT', ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb)
+                estimated_days_min, estimated_days_max, shipping_address, billing_address,
+                distance_sales_version, distance_sales_accepted_at, consent_ip)
+            values (?, ?, ?, ?, ?, 'PENDING_PAYMENT', ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?, ?)
             """, id, number, c.checkoutSessionId(), c.customerId(), c.contactEmail(), t.currency(), t.itemsSubtotalMinor(),
             t.discountMinor(), t.shippingMinor(), t.totalMinor(), t.taxIncludedMinor(), taxBreakdownJson, s.code(), s.name(),
             s.carrierCode(), s.taxRatePercent(), s.taxMinor(), s.estimatedDaysMin(), s.estimatedDaysMax(),
-            shippingAddressJson, billingAddressJson);
+            shippingAddressJson, billingAddressJson, consent == null ? null : consent.distanceSalesVersion(),
+            consent == null || consent.acceptedAt() == null ? null : java.sql.Timestamp.from(consent.acceptedAt()),
+            consent == null ? null : consent.ip());
     }
 
     public void insertItem(UUID orderId, int lineNo, OrderSnapshot.Item i, String attributesJson) {
@@ -180,5 +184,26 @@ public class OrderStore {
     public Optional<Row> lockDue(UUID id) {
         return jdbc.query("select " + COLUMNS + " from orders where id = ? and status = 'PENDING_PAYMENT' "
             + "and payment_started_at is null and reservation_expires_at <= now() for update skip locked", ROW, id).stream().findFirst();
+    }
+
+    // ---------- ödeme akışı için (OrderPayments)
+    /** Satırı kilitleyerek okur: aynı siparişin eşzamanlı ödeme/iptal işlemleri sıraya girer. */
+    public Optional<Row> lockById(UUID id) {
+        return jdbc.query("select " + COLUMNS + " from orders where id = ? for update", ROW, id).stream().findFirst();
+    }
+
+    public int markPaymentStarted(UUID id) {
+        return jdbc.update("update orders set payment_started_at = coalesce(payment_started_at, now()), updated_at = now() "
+            + "where id = ? and status = 'PENDING_PAYMENT'", id);
+    }
+
+    public int clearPaymentStarted(UUID id) {
+        return jdbc.update("update orders set payment_started_at = null, updated_at = now() "
+            + "where id = ? and status = 'PENDING_PAYMENT'", id);
+    }
+
+    /** Atomik: yalnızca ödeme bekleyen sipariş onaylanır. */
+    public int confirmIfPending(UUID id) {
+        return jdbc.update("update orders set status = 'CONFIRMED', updated_at = now() where id = ? and status = 'PENDING_PAYMENT'", id);
     }
 }

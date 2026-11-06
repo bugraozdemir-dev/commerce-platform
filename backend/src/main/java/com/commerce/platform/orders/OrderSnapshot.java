@@ -1,6 +1,7 @@
 package com.commerce.platform.orders;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -26,4 +27,7 @@ public final class OrderSnapshot {
     /** total = itemsSubtotal - discount + shipping. taxIncludedMinor toplamın İÇİNDEKİ KDV'dir. */
     public record Totals(long itemsSubtotalMinor, long discountMinor, long shippingMinor, long totalMinor,
                          long taxIncludedMinor, List<Tax> taxBreakdown, String currency) {}
+
+    /** Mesafeli satış onayı kanıtı (sürüm, zaman, IP). Eski kayıtlarda boş olabilir. */
+    public record Consent(String distanceSalesVersion, Instant acceptedAt, String ip) {}
 }
