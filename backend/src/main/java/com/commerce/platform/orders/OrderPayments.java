@@ -3,6 +3,7 @@ package com.commerce.platform.orders;
 import com.commerce.platform.inventory.StockReservations;
 import com.commerce.platform.notifications.EmailOutbox;
 import com.commerce.platform.orders.application.OrderNumbers;
+import com.commerce.platform.orders.application.OrderService;
 import com.commerce.platform.orders.infrastructure.OrderStore;
 import com.commerce.platform.shared.ApiException;
 import com.commerce.platform.shared.Hashing;
@@ -31,13 +32,14 @@ public class OrderPayments {
     private final StockReservations reservations;
     private final EmailOutbox emails;
     private final String storeName;
-
-    OrderPayments(OrderStore store, StockReservations reservations, EmailOutbox emails,
+    private final OrderService orderService;
+    OrderPayments(OrderStore store, StockReservations reservations, EmailOutbox emails, OrderService orderService,
                   @Value("${app.public.store-name}") String storeName) {
         this.store = store;
         this.reservations = reservations;
         this.emails = emails;
         this.storeName = storeName;
+        this.orderService = orderService;
     }
 
     /** Yalnızca müşterinin KENDİ siparişi. */
@@ -144,5 +146,10 @@ public class OrderPayments {
     private static PayableOrder toPayable(OrderStore.Row r) {
         return new PayableOrder(r.id(), r.orderNumber(), r.status(), r.totalMinor(), r.shippingMinor(), r.currency(),
             r.contactEmail(), r.customerId(), r.reservationExpiresAt());
+    }
+
+    /** Yalnızca sandbox araçları için: ödeme süresi dolan siparişlerin otomatik iptal işini hemen çalıştırır. */
+    public int runAutoCancel() {
+        return orderService.autoCancelDue();
     }
 }

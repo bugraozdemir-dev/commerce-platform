@@ -259,3 +259,80 @@ export type ReviewPayment = {
    reviewReason: string;
    createdAt: string;
 };
+
+export type ShippingMethod = {
+   id: string;
+   code: string;
+   name: string;
+   carrierCode: string;
+   baseFeeMinor: number;
+   freeThresholdMinor: number | null;
+   taxRatePercent: number;
+   currency: string;
+   estimatedDaysMin: number;
+   estimatedDaysMax: number;
+   sortOrder: number;
+   active: boolean;
+   defaultMethod: boolean;
+};
+
+export type TargetType = "BRAND" | "CATEGORY" | "PRODUCT" | "VARIANT";
+
+export type PromotionTarget = {
+   type: TargetType;
+   id: string;
+   name: string | null;
+};
+
+export type Promotion = {
+   id: string;
+   name: string;
+   description: string | null;
+   couponCode: string | null;
+   active: boolean;
+   state: "ACTIVE" | "SCHEDULED" | "ENDED" | "INACTIVE";
+   startsAt: string | null;
+   endsAt: string | null;
+   priority: number;
+   stackable: boolean;
+   effectType: "PERCENT" | "AMOUNT";
+   percent: number | null;
+   amountMinor: number | null;
+   maxDiscountMinor: number | null;
+   minSubtotalMinor: number | null;
+   usageLimitTotal: number | null;
+   usageLimitPerCustomer: number | null;
+   groupCodes: string[];
+   targets: PromotionTarget[];
+   usageCount: number;
+   createdAt: string;
+};
+
+export type SandboxPayment = {
+   id: string;
+   orderNumber: string;
+   status: string;
+   amountMinor: number;
+   refundedMinor: number;
+   refundPendingMinor: number;
+   needsReview: boolean;
+   createdAt: string;
+};
+
+export type SandboxRefund = {
+   id: string;
+   paymentId: string;
+   orderNumber: string;
+   status: string;
+   amountMinor: number;
+   createdAt: string;
+};
+
+export type SandboxOverview = {
+   paymentBehavior: string;
+   refundBehavior: string;
+   paymentCount: number;
+   refundCount: number;
+   payments: SandboxPayment[];
+   refunds: SandboxRefund[];
+};

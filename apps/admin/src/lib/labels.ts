@@ -76,3 +76,17 @@ export const label = (
    map: Record<string, string>,
    key: string | null | undefined,
 ) => (key ? (map[key] ?? key) : "—");
+
+export const promotionStateLabels: Record<string, string> = {
+   ACTIVE: "Yürürlükte",
+   SCHEDULED: "Planlandı",
+   ENDED: "Bitti",
+   INACTIVE: "Pasif",
+};
+
+export const targetTypeLabels: Record<string, string> = {
+   BRAND: "Marka",
+   CATEGORY: "Kategori (alt kategoriler dahil)",
+   PRODUCT: "Ürün",
+   VARIANT: "Varyant",
+};

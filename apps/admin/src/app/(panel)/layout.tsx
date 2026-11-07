@@ -37,6 +37,17 @@ const NAV: { href: string; label: string; roles?: string[] }[] = [
       roles: ["OWNER", "SUPPORT"],
    },
    { href: "/customer-groups", label: "Müşteri grupları", roles: ["OWNER"] },
+   {
+      href: "/shipping-methods",
+      label: "Kargo yöntemleri",
+      roles: ["OWNER", "ORDER_MANAGER"],
+   },
+   {
+      href: "/promotions",
+      label: "Kampanyalar",
+      roles: ["OWNER", "CATALOG_MANAGER"],
+   },
+   { href: "/sandbox", label: "Sandbox (geliştirme)", roles: ["OWNER"] },
 ];
 
 // Dışarıdaki kısım veriye dokunmaz; kullanıcıya özel her şey Suspense'in içinde render edilir.

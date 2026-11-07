@@ -224,4 +224,21 @@ class PromotionAdminIT {
         assertThatThrownBy(() -> jdbc.update("insert into promotions (id, name, effect_type, percent_bps, coupon_code) "
             + "values (?, 'x', 'PERCENT', 1000, 'kucuk harf')", UUID.randomUUID())).isInstanceOf(DataIntegrityViolationException.class);
     }
+
+    @Test
+    void targetsComeBackWithNamesAndCatalogManagersCanListGroupsButNotCreateThem() throws Exception {
+        UUID variant = variantId();
+        String sku = jdbc.queryForObject("select sku from product_variants where id = ?", String.class, variant);
+        String id = idOf(create(owner, percentBody("Hedef " + s, null, "10").replace("}",
+            ",\"targets\":[{\"type\":\"VARIANT\",\"id\":\"" + variant + "\"}]}")).andExpect(status().isCreated()));
+
+        mvc.perform(get(URL + "/" + id).with(user(owner))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.targets[0].type").value("VARIANT"))
+            .andExpect(jsonPath("$.targets[0].name").value(org.hamcrest.Matchers.startsWith(sku)));
+        mvc.perform(get("/api/v1/admin/customer-groups").with(user(admin(AdminRole.CATALOG_MANAGER)))).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/admin/customer-groups").with(user(admin(AdminRole.SUPPORT)))).andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/admin/customer-groups").with(user(admin(AdminRole.CATALOG_MANAGER))).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"XX\",\"name\":\"x\",\"validityDays\":30,\"active\":true}"))
+            .andExpect(status().isForbidden());
+    }
 }

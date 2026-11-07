@@ -6,7 +6,7 @@ import com.commerce.platform.catalog.CatalogRefs;
 import com.commerce.platform.identity.CustomerGroups;
 import com.commerce.platform.pricing.api.PromotionRequest;
 import com.commerce.platform.pricing.api.PromotionResponse;
-import com.commerce.platform.pricing.api.TargetInput;
+import com.commerce.platform.pricing.api.TargetView;
 import com.commerce.platform.pricing.infrastructure.PromotionStore;
 import com.commerce.platform.shared.ApiException;
 import com.commerce.platform.shared.PageResponse;
@@ -142,14 +142,21 @@ public class PromotionAdminService {
         Map<UUID, Set<PromotionEngine.Target>> targets = store.targets(ids);
         Map<UUID, Long> usage = store.totalUsage(ids);
         Map<UUID, String> codes = customerGroups.codesById(groupIds.values().stream().flatMap(Set::stream).distinct().toList());
+
+        Map<PromotionEngine.TargetType, Set<UUID>> targetIds = new EnumMap<>(PromotionEngine.TargetType.class);
+        targets.values().forEach(set -> set.forEach(t -> targetIds.computeIfAbsent(t.type(), k -> new HashSet<>()).add(t.id())));
+        Map<PromotionEngine.TargetType, Map<UUID, String>> names = new EnumMap<>(PromotionEngine.TargetType.class);
+        targetIds.forEach((type, set) -> names.put(type, refs.names(CatalogRefs.Kind.valueOf(type.name()), set)));
+
         Instant now = Instant.now();
         return rows.stream().map(r -> new PromotionResponse(r.id(), r.name(), r.description(), r.couponCode(), r.active(),
             state(r, now), r.startsAt(), r.endsAt(), r.priority(), r.stackable(), PromotionEngine.EffectType.valueOf(r.effectType()),
             r.percentBps() == null ? null : BigDecimal.valueOf(r.percentBps(), 2), r.amountMinor(), r.maxDiscountMinor(),
             r.minSubtotalMinor(), r.usageLimitTotal(), r.usageLimitPerCustomer(),
             groupIds.getOrDefault(r.id(), Set.of()).stream().map(codes::get).filter(Objects::nonNull).sorted().toList(),
-            targets.getOrDefault(r.id(), Set.of()).stream().map(t -> new TargetInput(t.type(), t.id()))
-                .sorted(Comparator.comparing((TargetInput t) -> t.type()).thenComparing(TargetInput::id)).toList(),
+            targets.getOrDefault(r.id(), Set.of()).stream()
+                .map(t -> new TargetView(t.type(), t.id(), names.getOrDefault(t.type(), Map.of()).get(t.id())))
+                .sorted(Comparator.comparing((TargetView t) -> t.type()).thenComparing(TargetView::id)).toList(),
             usage.getOrDefault(r.id(), 0L), r.createdAt())).toList();
     }
 

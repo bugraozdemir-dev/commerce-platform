@@ -34,4 +34,24 @@ public class CatalogRefs {
         missing.removeAll(found);
         return missing;
     }
+
+    /** Kimlik -> görünen ad (hedef listelerinde gösterim için). Bulunamayanlar sonuçta yer almaz. */
+    public Map<UUID, String> names(Kind kind, Collection<UUID> ids) {
+        Map<UUID, String> out = new HashMap<>();
+        if (ids.isEmpty()) {
+            return out;
+        }
+        String in = String.join(",", Collections.nCopies(ids.size(), "?"));
+        String sql = switch (kind) {
+            case BRAND -> "select id, name from brands where id in (" + in + ")";
+            case CATEGORY -> "select id, name from categories where id in (" + in + ")";
+            case PRODUCT -> "select id, name from products where id in (" + in + ")";
+            case VARIANT -> "select v.id, v.sku || ' · ' || p.name || ' · ' || v.name as name "
+                + "from product_variants v join products p on p.id = v.product_id where v.id in (" + in + ")";
+        };
+        jdbc.query(sql, rs -> {
+            out.put(rs.getObject("id", UUID.class), rs.getString("name"));
+        }, ids.toArray());
+        return out;
+    }
 }

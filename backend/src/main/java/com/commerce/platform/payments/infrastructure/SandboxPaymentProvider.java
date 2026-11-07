@@ -167,6 +167,14 @@ public class SandboxPaymentProvider implements PaymentProvider {
         this.nextRefund = behavior;
     }
 
+    public Behavior nextBehavior() {
+        return next;
+    }
+
+    public RefundBehavior nextRefundBehavior() {
+        return nextRefund;
+    }
+
     public synchronized void reset() {
         next = Behavior.NORMAL;
         nextRefund = RefundBehavior.NORMAL;

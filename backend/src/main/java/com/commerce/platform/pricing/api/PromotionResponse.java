@@ -11,4 +11,4 @@ public record PromotionResponse(UUID id, String name, String description, String
                                 Instant startsAt, Instant endsAt, int priority, boolean stackable, EffectType effectType,
                                 BigDecimal percent, Long amountMinor, Long maxDiscountMinor, Long minSubtotalMinor,
                                 Integer usageLimitTotal, Integer usageLimitPerCustomer, List<String> groupCodes,
-                                List<TargetInput> targets, long usageCount, Instant createdAt) {}
+                                List<TargetView> targets, long usageCount, Instant createdAt) {}

@@ -26,6 +26,7 @@ class GroupAdminController {
     }
 
     @Operation(summary = "Tüm gruplar (aktif/pasif)")
+    @PreAuthorize("hasAnyRole('ADMIN_OWNER','ADMIN_CATALOG_MANAGER')")
     @GetMapping
     List<GroupAdminResponse> list() {
         return service.list();

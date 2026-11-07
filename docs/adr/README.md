@@ -25,3 +25,4 @@
 | 0021 | Ödemeler ve mesafeli satış onayı |
 | 0022 | İadeler ve uzlaştırma |
 | 0023 | Admin operasyon ekranları |
+| 0024 | Sandbox araçları ve yapılandırma ekranları |
