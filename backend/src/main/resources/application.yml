@@ -58,6 +58,9 @@ app:
     provider: ${PAYMENT_PROVIDER:sandbox}
     return-url: ${PAYMENT_RETURN_URL:http://localhost:3000/odeme/sonuc}   # hosted checkout dönüş adresi (storefront, Faz 5)
     max-attempts: 5
+    reconcile-after-minutes: 10        # bu süreden eski açık ödeme/iade sağlayıcıya sorulur
+    reconcile-stale-pending-hours: 24  # bu kadar uzun PENDING kalan ödeme incelemeye alınır
+    reconcile-poll-ms: 60000
     allow-sandbox-with-secure-cookies: false   # sandbox + SECURE_COOKIES=true birlikte açılmaz (yanlışlıkla canlıda sahte ödeme olmasın)
     sandbox:
       webhook-secret: ${SANDBOX_WEBHOOK_SECRET:sandbox-webhook-secret-change-me}

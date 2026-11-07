@@ -23,3 +23,4 @@
 | 0019 | Sipariş oluşturma |
 | 0020 | Kampanya motoru, kupon, grup indirimi |
 | 0021 | Ödemeler ve mesafeli satış onayı |
+| 0022 | İadeler ve uzlaştırma |

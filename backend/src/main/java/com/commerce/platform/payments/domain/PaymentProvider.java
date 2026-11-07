@@ -4,17 +4,23 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Ödeme sağlayıcısı adaptörü (ADR-0021). Sağlayıcıya özgü her şey (adresler, imza biçimi, alan adları) adaptörün içindedir; uygulama bu
- * arayüzle konuşur. İade işlemleri 4b'de eklenecek.
+ * Ödeme sağlayıcısı adaptörü (ADR-0021, ADR-0022). Sağlayıcıya özgü her şey (adresler, imza biçimi, alan adları) adaptörün içindedir; uygulama bu
+ * arayüzle konuşur. Tüm "oluşturma" çağrıları idempotenttir: aynı kimlikle tekrar çağrı yeni kayıt açmaz.
  */
 public interface PaymentProvider {
 
     String code();
 
-    /** İdempotenttir: aynı paymentId ile tekrar çağrı yeni ödeme açmaz, mevcut ödemeyi döner. Ağ/zaman aşımı: ProviderUnavailableException. */
+    /** Aynı paymentId ile tekrar çağrı yeni ödeme açmaz, mevcut ödemeyi döner. Ağ/zaman aşımı: ProviderUnavailableException. */
     CreateResult create(CreateRequest request);
 
-    StatusResult status(String providerReference);
+    /** providerReference null olabilir (oluşturma yanıtı kaybolduysa): sağlayıcı kendi ödemesini bizim paymentId'mizle bulabilmelidir. */
+    StatusResult status(UUID paymentId, String providerReference);
+
+    /** Aynı refundId ile tekrar çağrı yeni iade açmaz. Ağ/zaman aşımı: ProviderUnavailableException. */
+    RefundResult refund(RefundRequest request);
+
+    StatusResult refundStatus(UUID refundId, String providerRefundReference);
 
     /** İmzayı doğrular ve olayı çözer. headers: küçük harfli anahtarlar. */
     WebhookEvent verifyAndParse(String rawBody, Map<String, String> headers);
@@ -29,10 +35,20 @@ public interface PaymentProvider {
     /** Sağlayıcı isteği kesin olarak reddetti (ödeme oluşmadı). */
     record Rejected(String code) implements CreateResult {}
 
-    enum EventType { SUCCEEDED, FAILED, CANCELLED }
+    record RefundRequest(UUID refundId, UUID paymentId, String providerReference, long amountMinor, String currency) {}
 
-    /** paymentId: sağlayıcıya verdiğimiz referans (yanıt kaybolsa da ödemeyi buluruz). */
-    record WebhookEvent(String eventId, EventType type, UUID paymentId, String providerReference, long amountMinor, String currency) {}
+    sealed interface RefundResult permits RefundAccepted, RefundRejected {}
+
+    /** completed: sağlayıcı iadeyi eşzamanlı tamamladı (aksi hâlde sonuç webhook ile ya da uzlaştırmayla gelir). */
+    record RefundAccepted(String providerRefundReference, boolean completed) implements RefundResult {}
+
+    record RefundRejected(String code) implements RefundResult {}
+
+    enum EventType { SUCCEEDED, FAILED, CANCELLED, REFUND_SUCCEEDED, REFUND_FAILED }
+
+    /** paymentId: sağlayıcıya verdiğimiz ödeme referansı. refundId: yalnızca iade olaylarında. */
+    record WebhookEvent(String eventId, EventType type, UUID paymentId, UUID refundId, String providerReference,
+                        long amountMinor, String currency) {}
 
     enum RemoteStatus { PENDING, SUCCEEDED, FAILED, CANCELLED, UNKNOWN }
 

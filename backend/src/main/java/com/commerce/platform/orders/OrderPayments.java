@@ -12,15 +12,18 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Ödeme modülünün sipariş tarafı. Sipariş yalnızca bu sınıf üzerinden ödenmiş sayılır (ADR-0021). */
+/** Ödeme ve iade modüllerinin sipariş tarafı. Sipariş yalnızca bu sınıf üzerinden ödenmiş sayılır (ADR-0021). */
 @Service
 public class OrderPayments {
 
-    public record PayableOrder(UUID id, String orderNumber, String status, long totalMinor, String currency,
+    public record PayableOrder(UUID id, String orderNumber, String status, long totalMinor, long shippingMinor, String currency,
                                String contactEmail, UUID customerId, Instant reservationExpiresAt) {}
+
+    public record ItemRef(UUID id, UUID variantId, String sku, String productName, String variantName, int quantity, long lineTotalMinor) {}
 
     public enum ConfirmOutcome { CONFIRMED, ALREADY_CONFIRMED, ORDER_CANCELLED, RESERVATION_LOST }
 
@@ -53,6 +56,26 @@ public class OrderPayments {
             return Optional.empty();
         }
         return store.findForGuest(number, Hashing.sha256Hex(token)).map(OrderPayments::toPayable);
+    }
+
+    /** Yönetici erişimi (numara ile). Yetki kontrolü çağıranındır. */
+    @Transactional(readOnly = true)
+    public Optional<PayableOrder> forAdmin(String number) {
+        if (!OrderNumbers.isValid(number)) {
+            return Optional.empty();
+        }
+        return store.findByNumber(number).map(OrderPayments::toPayable);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<PayableOrder> byId(UUID id) {
+        return store.findById(id).map(OrderPayments::toPayable);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ItemRef> items(UUID orderId) {
+        return store.itemRefs(orderId).stream()
+            .map(i -> new ItemRef(i.id(), i.variantId(), i.sku(), i.productName(), i.variantName(), i.quantity(), i.lineTotalMinor())).toList();
     }
 
     /** Ödeme denemesi başlarken: sipariş otomatik iptalden muaf olur ve rezervasyon süre dolumundan korunur (hold). */
@@ -97,8 +120,29 @@ public class OrderPayments {
         return ConfirmOutcome.CONFIRMED;
     }
 
+    /**
+     * Yönetici iptali: yalnızca ödemesi alınmış (CONFIRMED) sipariş. Mal depodan çıkmadığı için rezervasyon serbest bırakılır ve stok yeniden satılabilir olur.
+     * Kargolama (Faz 5) geldiğinde kargolanmış siparişler buradan reddedilecek. Çağıran, ödeme satırını ÖNCE kilitlemiş olmalı (kilit sırası, ADR-0022).
+     */
+    @Transactional
+    public void cancelConfirmed(UUID orderId, UUID adminId) {
+        OrderStore.Row row = store.lockById(orderId).orElseThrow(() -> ApiException.notFound("Sipariş"));
+        if (!"CONFIRMED".equals(row.status())) {
+            throw ApiException.conflict("ORDER_NOT_CANCELLABLE",
+                "Yalnızca onaylanmış (ödemesi alınmış, henüz kargolanmamış) sipariş iptal edilip iade edilebilir.");
+        }
+        if (store.cancelConfirmed(orderId, "ADMIN") != 1) {
+            throw new IllegalStateException("Sipariş satırı kilitliyken iptal edilemedi (tutarsızlık)");
+        }
+        store.addHistory(orderId, "CONFIRMED", "CANCELLED", "ADMIN", "ADMIN", adminId);
+        reservations.release(orderId);
+        emails.enqueue(row.contactEmail(), "Siparişiniz iptal edildi: " + row.orderNumber(),
+            "Merhaba,\n\n" + row.orderNumber() + " numaralı siparişiniz iptal edildi. Ödemeniz iade edilecektir; "
+                + "iade gerçekleştiğinde ayrıca bilgilendirileceksiniz.");
+    }
+
     private static PayableOrder toPayable(OrderStore.Row r) {
-        return new PayableOrder(r.id(), r.orderNumber(), r.status(), r.totalMinor(), r.currency(), r.contactEmail(),
-            r.customerId(), r.reservationExpiresAt());
+        return new PayableOrder(r.id(), r.orderNumber(), r.status(), r.totalMinor(), r.shippingMinor(), r.currency(),
+            r.contactEmail(), r.customerId(), r.reservationExpiresAt());
     }
 }

@@ -29,7 +29,7 @@ public class OrderStore {
     public record ItemRow(UUID variantId, UUID productId, String productName, String variantName, String sku,
                           String attributes, int quantity, long listUnitPriceMinor, long unitPriceMinor,
                           long discountMinor, long lineTotalMinor, BigDecimal taxRate, long lineTaxMinor) {}
-
+    public record ItemRef(UUID id, UUID variantId, String sku, String productName, String variantName, int quantity, long lineTotalMinor) {}
     public record SummaryRow(String orderNumber, String status, Instant createdAt, long totalMinor, String currency,
                              long itemCount) {}
 
@@ -205,5 +205,24 @@ public class OrderStore {
     /** Atomik: yalnızca ödeme bekleyen sipariş onaylanır. */
     public int confirmIfPending(UUID id) {
         return jdbc.update("update orders set status = 'CONFIRMED', updated_at = now() where id = ? and status = 'PENDING_PAYMENT'", id);
+    }
+
+    // ---------- admin / iade akışı
+    public Optional<Row> findByNumber(String number) {
+        return jdbc.query("select " + COLUMNS + " from orders where order_number = ?", ROW, number).stream().findFirst();
+    }
+
+    public List<ItemRef> itemRefs(UUID orderId) {
+        return jdbc.query("select id, variant_id, sku, product_name, variant_name, quantity, line_total_minor "
+                + "from order_items where order_id = ? order by line_no",
+            (rs, i) -> new ItemRef(rs.getObject("id", UUID.class), rs.getObject("variant_id", UUID.class), rs.getString("sku"),
+                rs.getString("product_name"), rs.getString("variant_name"), rs.getInt("quantity"), rs.getLong("line_total_minor")),
+            orderId);
+    }
+
+    /** Atomik: yalnızca onaylanmış (ödemesi alınmış) sipariş iptal edilir. */
+    public int cancelConfirmed(UUID id, String reason) {
+        return jdbc.update("update orders set status = 'CANCELLED', cancelled_at = now(), cancel_reason = ?, updated_at = now() "
+            + "where id = ? and status = 'CONFIRMED'", reason, id);
     }
 }

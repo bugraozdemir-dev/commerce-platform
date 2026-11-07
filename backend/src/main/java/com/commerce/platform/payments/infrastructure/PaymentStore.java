@@ -17,15 +17,21 @@ public class PaymentStore {
 
     public record Row(UUID id, UUID orderId, String provider, String idempotencyKey, String status, long amountMinor,
                       String currency, String providerReference, String redirectUrl, String failureCode,
-                      boolean needsReview, String reviewReason, Instant createdAt) {}
+                      boolean needsReview, String reviewReason, long refundedMinor, long refundPendingMinor, Instant createdAt) {}
+
+    public record ReviewRow(UUID id, String orderNumber, String provider, String status, long amountMinor, long refundedMinor,
+                            String reviewReason, Instant createdAt) {}
 
     private static final String COLUMNS = "id, order_id, provider, idempotency_key, status, amount_minor, currency, "
-        + "provider_reference, redirect_url, failure_code, needs_review, review_reason, created_at";
+        + "provider_reference, redirect_url, failure_code, needs_review, review_reason, refunded_minor, refund_pending_minor, created_at";
+
+    private static final String REFUNDABLE = "('SUCCEEDED','REFUND_PENDING','PARTIALLY_REFUNDED')";
 
     private static final RowMapper<Row> ROW = (rs, i) -> new Row(rs.getObject("id", UUID.class), rs.getObject("order_id", UUID.class),
         rs.getString("provider"), rs.getString("idempotency_key"), rs.getString("status"), rs.getLong("amount_minor"),
         rs.getString("currency"), rs.getString("provider_reference"), rs.getString("redirect_url"), rs.getString("failure_code"),
-        rs.getBoolean("needs_review"), rs.getString("review_reason"), rs.getObject("created_at", OffsetDateTime.class).toInstant());
+        rs.getBoolean("needs_review"), rs.getString("review_reason"), rs.getLong("refunded_minor"), rs.getLong("refund_pending_minor"),
+        rs.getObject("created_at", OffsetDateTime.class).toInstant());
 
     private final JdbcTemplate jdbc;
 
@@ -54,6 +60,14 @@ public class PaymentStore {
     public Optional<Row> findActive(UUID orderId) {
         return jdbc.query("select " + COLUMNS + " from payments where order_id = ? and status in ('INITIATED','PENDING')", ROW, orderId)
             .stream().findFirst();
+    }
+
+    /** İade hedefi: siparişin, incelemeye alınmamış (mükerrer/iptal siparişe gelen ödeme olmayan) başarılı ödemesi. */
+    public Optional<Row> findRefundTarget(UUID orderId) {
+        return jdbc.query("select " + COLUMNS + " from payments where order_id = ? "
+            + "and status in ('SUCCEEDED','REFUND_PENDING','PARTIALLY_REFUNDED','REFUNDED') "
+            + "and not (needs_review and review_reason in ('DUPLICATE_PAYMENT','PAID_CANCELLED_ORDER','PAID_ORDER_NOT_CONFIRMABLE')) "
+            + "order by created_at limit 1", ROW, orderId).stream().findFirst();
     }
 
     public boolean hasSucceeded(UUID orderId) {
@@ -104,6 +118,61 @@ public class PaymentStore {
 
     public void setNeedsReview(UUID id, String reason) {
         jdbc.update("update payments set needs_review = true, review_reason = ?, updated_at = now() where id = ?", reason, id);
+    }
+
+    /** İncelemeyi kapatır (çözüm notuyla). 0: ödeme yok ya da incelemede değil. */
+    public int resolveReview(UUID id, String note) {
+        return jdbc.update("update payments set needs_review = false, reviewed_at = now(), review_note = ?, updated_at = now() "
+            + "where id = ? and needs_review", note, id);
+    }
+
+    // ---------- iade tutarları (ADR-0022)
+    /** Atomik: bekleyen + tamamlanan iade, ödeme tutarını aşmıyorsa bekleyen tutarı artırır. 0: ödeme iade edilemez durumda ya da tutar aşılıyor. */
+    public int reserveRefund(UUID id, long amountMinor) {
+        return jdbc.update("update payments set refund_pending_minor = refund_pending_minor + ?, updated_at = now() "
+                + "where id = ? and status in " + REFUNDABLE + " and refunded_minor + refund_pending_minor + ? <= amount_minor",
+            amountMinor, id, amountMinor);
+    }
+
+    public void completeRefund(UUID id, long amountMinor) {
+        jdbc.update("update payments set refund_pending_minor = refund_pending_minor - ?, refunded_minor = refunded_minor + ?, "
+            + "updated_at = now() where id = ?", amountMinor, amountMinor, id);
+    }
+
+    public void releaseRefund(UUID id, long amountMinor) {
+        jdbc.update("update payments set refund_pending_minor = refund_pending_minor - ?, updated_at = now() where id = ?", amountMinor, id);
+    }
+
+    /** Ödeme durumunu iade tutarlarından hesaplar (yalnızca iade edilebilir/iade edilmiş durumlarda). */
+    public void recomputeStatus(UUID id) {
+        jdbc.update("""
+            update payments set status = case
+                    when refund_pending_minor > 0 then 'REFUND_PENDING'
+                    when refunded_minor >= amount_minor then 'REFUNDED'
+                    when refunded_minor > 0 then 'PARTIALLY_REFUNDED'
+                    else 'SUCCEEDED' end,
+                updated_at = now()
+             where id = ? and status in ('SUCCEEDED','REFUND_PENDING','PARTIALLY_REFUNDED','REFUNDED')
+            """, id);
+    }
+
+    // ---------- inceleme kuyruğu ve uzlaştırma
+    public List<ReviewRow> reviewQueue(int limit, int offset) {
+        return jdbc.query("select p.id, o.order_number, p.provider, p.status, p.amount_minor, p.refunded_minor, p.review_reason, p.created_at "
+                + "from payments p join orders o on o.id = p.order_id where p.needs_review order by p.created_at desc, p.id limit ? offset ?",
+            (rs, i) -> new ReviewRow(rs.getObject("id", UUID.class), rs.getString("order_number"), rs.getString("provider"),
+                rs.getString("status"), rs.getLong("amount_minor"), rs.getLong("refunded_minor"), rs.getString("review_reason"),
+                rs.getObject("created_at", OffsetDateTime.class).toInstant()), limit, offset);
+    }
+
+    public long countReview() {
+        Long n = jdbc.queryForObject("select count(*) from payments where needs_review", Long.class);
+        return n == null ? 0 : n;
+    }
+
+    public List<Row> staleOpen(int minAgeMinutes, int limit) {
+        return jdbc.query("select " + COLUMNS + " from payments where status in ('INITIATED','PENDING') "
+            + "and created_at <= now() - make_interval(mins => ?) order by created_at limit ?", ROW, minAgeMinutes, limit);
     }
 
     // ---------- webhook olayları

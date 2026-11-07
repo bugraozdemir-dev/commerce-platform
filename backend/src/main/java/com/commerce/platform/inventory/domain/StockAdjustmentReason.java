@@ -4,6 +4,7 @@ public enum StockAdjustmentReason {
     INITIAL_STOCK(true, false),
     RECEIVED(true, false),
     FOUND(true, false),
+    RETURNED(true, false),
     CORRECTION(true, true),
     DAMAGED(false, true),
     LOST(false, true);

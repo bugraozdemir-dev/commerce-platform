@@ -20,13 +20,15 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Sahte (sandbox) sağlayıcı: GERÇEK PARA YOKTUR. Geliştirme ve testler içindir; durumu bellekte tutar (yeniden başlatınca kaybolur).
  * Webhook imzası: HMAC-SHA256 hex( secret, timestamp + "." + body ); başlıklar X-Sandbox-Timestamp ve X-Sandbox-Signature; zaman toleransı 5 dk.
- * Senaryo denetimi: behaveNext() bir sonraki create çağrısının davranışını belirler (reddet, istekten önce/sonra zaman aşımı).
+ * Senaryo denetimi: behaveNext()/behaveNextRefund() bir sonraki oluşturma çağrısının davranışını belirler.
  */
 @Component
 @ConditionalOnProperty(name = "app.payments.provider", havingValue = "sandbox", matchIfMissing = true)
 public class SandboxPaymentProvider implements PaymentProvider {
 
     public enum Behavior { NORMAL, REJECT, TIMEOUT_BEFORE_CREATE, TIMEOUT_AFTER_CREATE }
+
+    public enum RefundBehavior { NORMAL, INSTANT, REJECT, TIMEOUT_BEFORE, TIMEOUT_AFTER }
 
     public record Delivery(String body, String timestamp, String signature) {
         public Map<String, String> headers() {
@@ -36,13 +38,17 @@ public class SandboxPaymentProvider implements PaymentProvider {
 
     private record Stored(UUID paymentId, String reference, RemoteStatus status) {}
 
+    private record StoredRefund(UUID refundId, String reference, RemoteStatus status) {}
+
     private static final long TOLERANCE_SECONDS = 300;
 
     private final ObjectMapper mapper;
     private final String secret;
     private final Map<UUID, Stored> byPayment = new ConcurrentHashMap<>();
     private final Map<String, UUID> byReference = new ConcurrentHashMap<>();
+    private final Map<UUID, StoredRefund> refunds = new ConcurrentHashMap<>();
     private volatile Behavior next = Behavior.NORMAL;
+    private volatile RefundBehavior nextRefund = RefundBehavior.NORMAL;
 
     SandboxPaymentProvider(ObjectMapper mapper, @Value("${app.payments.sandbox.webhook-secret}") String secret) {
         this.mapper = mapper;
@@ -79,9 +85,42 @@ public class SandboxPaymentProvider implements PaymentProvider {
     }
 
     @Override
-    public StatusResult status(String providerReference) {
-        UUID paymentId = byReference.get(providerReference);
+    public synchronized StatusResult status(UUID paymentId, String providerReference) {
         Stored s = paymentId == null ? null : byPayment.get(paymentId);
+        if (s == null && providerReference != null) {
+            UUID id = byReference.get(providerReference);
+            s = id == null ? null : byPayment.get(id);
+        }
+        return new StatusResult(s == null ? RemoteStatus.UNKNOWN : s.status());
+    }
+
+    @Override
+    public synchronized RefundResult refund(RefundRequest r) {
+        StoredRefund existing = refunds.get(r.refundId());
+        if (existing != null) { // idempotent
+            return new RefundAccepted(existing.reference(), existing.status() == RemoteStatus.SUCCEEDED);
+        }
+        RefundBehavior behavior = nextRefund;
+        nextRefund = RefundBehavior.NORMAL;
+        switch (behavior) {
+            case TIMEOUT_BEFORE -> throw new ProviderUnavailableException("sandbox: iade zaman aşımı (istek ulaşmadı)");
+            case REJECT -> {
+                return new RefundRejected("REFUND_NOT_ALLOWED");
+            }
+            default -> { /* NORMAL, INSTANT, TIMEOUT_AFTER: iade oluşur */ }
+        }
+        String reference = "sbr_" + UUID.randomUUID().toString().replace("-", "");
+        RemoteStatus status = behavior == RefundBehavior.INSTANT ? RemoteStatus.SUCCEEDED : RemoteStatus.PENDING;
+        refunds.put(r.refundId(), new StoredRefund(r.refundId(), reference, status));
+        if (behavior == RefundBehavior.TIMEOUT_AFTER) {
+            throw new ProviderUnavailableException("sandbox: iade zaman aşımı (iade oluştu, yanıt kayboldu)");
+        }
+        return new RefundAccepted(reference, status == RemoteStatus.SUCCEEDED);
+    }
+
+    @Override
+    public synchronized StatusResult refundStatus(UUID refundId, String providerRefundReference) {
+        StoredRefund s = refunds.get(refundId);
         return new StatusResult(s == null ? RemoteStatus.UNKNOWN : s.status());
     }
 
@@ -111,8 +150,9 @@ public class SandboxPaymentProvider implements PaymentProvider {
             if (eventId.isBlank() || eventId.length() > 100 || !n.hasNonNull("amountMinor") || !n.hasNonNull("currency")) {
                 throw new MalformedWebhookException("zorunlu alan eksik");
             }
+            UUID refundId = n.hasNonNull("refundId") ? UUID.fromString(n.get("refundId").asText()) : null;
             return new WebhookEvent(eventId, EventType.valueOf(n.path("type").asText("")), UUID.fromString(n.path("paymentId").asText("")),
-                n.path("providerReference").asText(null), n.get("amountMinor").asLong(), n.get("currency").asText());
+                refundId, n.path("providerReference").asText(null), n.get("amountMinor").asLong(), n.get("currency").asText());
         } catch (JsonProcessingException | IllegalArgumentException e) {
             throw new MalformedWebhookException("gövde okunamadı");
         }
@@ -123,18 +163,32 @@ public class SandboxPaymentProvider implements PaymentProvider {
         this.next = behavior;
     }
 
+    public void behaveNextRefund(RefundBehavior behavior) {
+        this.nextRefund = behavior;
+    }
+
     public synchronized void reset() {
         next = Behavior.NORMAL;
+        nextRefund = RefundBehavior.NORMAL;
         byPayment.clear();
         byReference.clear();
+        refunds.clear();
     }
 
     public int paymentCount() {
         return byPayment.size();
     }
 
+    public int refundCount() {
+        return refunds.size();
+    }
+
     public Optional<String> referenceOf(UUID paymentId) {
         return Optional.ofNullable(byPayment.get(paymentId)).map(Stored::reference);
+    }
+
+    public Optional<String> refundReferenceOf(UUID refundId) {
+        return Optional.ofNullable(refunds.get(refundId)).map(StoredRefund::reference);
     }
 
     public synchronized void setStatus(UUID paymentId, RemoteStatus status) {
@@ -144,12 +198,31 @@ public class SandboxPaymentProvider implements PaymentProvider {
         }
     }
 
-    /** Geçerli imzalı bir webhook teslimatı üretir (tek bir gerçek sağlayıcının yapacağı gibi). */
+    public synchronized void setRefundStatus(UUID refundId, RemoteStatus status) {
+        StoredRefund s = refunds.get(refundId);
+        if (s != null) {
+            refunds.put(refundId, new StoredRefund(s.refundId(), s.reference(), status));
+        }
+    }
+
+    /** Geçerli imzalı bir ödeme webhook teslimatı üretir (tek bir gerçek sağlayıcının yapacağı gibi). */
     public Delivery delivery(String eventId, EventType type, UUID paymentId, String reference, long amountMinor, String currency) {
+        return build(eventId, type, paymentId, null, reference, amountMinor, currency);
+    }
+
+    /** Geçerli imzalı bir iade webhook teslimatı (REFUND_SUCCEEDED / REFUND_FAILED). */
+    public Delivery refundDelivery(String eventId, EventType type, UUID paymentId, UUID refundId, String reference, long amountMinor, String currency) {
+        return build(eventId, type, paymentId, refundId, reference, amountMinor, currency);
+    }
+
+    private Delivery build(String eventId, EventType type, UUID paymentId, UUID refundId, String reference, long amountMinor, String currency) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("eventId", eventId);
         payload.put("type", type.name());
         payload.put("paymentId", paymentId.toString());
+        if (refundId != null) {
+            payload.put("refundId", refundId.toString());
+        }
         payload.put("providerReference", reference);
         payload.put("amountMinor", amountMinor);
         payload.put("currency", currency);
