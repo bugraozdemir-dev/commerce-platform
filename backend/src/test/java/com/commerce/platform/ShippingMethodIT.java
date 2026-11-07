@@ -134,7 +134,7 @@ class ShippingMethodIT {
         assertThat(jdbc.queryForObject("select count(*) from admin_audit_log where action = 'SHIPPING_METHOD_UPDATED' and resource_id = ?",
             Integer.class, id)).isEqualTo(1);
         mvc.perform(put(URL + "/" + UUID.randomUUID()).with(user(owner)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-            .content(body("X", "ARAS", 1, "null", 1, 3, 0, true))).andExpect(status().isNotFound());
+            .content(body("XX", "ARAS", 1, "null", 1, 3, 0, true))).andExpect(status().isNotFound());
     }
 
     @Test

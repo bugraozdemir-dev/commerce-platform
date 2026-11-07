@@ -108,6 +108,11 @@ class AccountRecoveryIT {
         return matcher.group(1);
     }
 
+    private int emailsTo(String recipient, String subjectPart) {
+        drain();
+        return (int) mail.sent.stream().filter(m -> recipient.equals(m.getTo()[0]) && m.getSubject().contains(subjectPart)).count();
+    }
+
     private String resetToken() throws Exception {
         forgot().andExpect(status().isAccepted());
         return tokenFromMail("sıfırlama");
@@ -168,7 +173,7 @@ class AccountRecoveryIT {
         login(PASSWORD).andExpect(status().isUnauthorized());
         login(NEW_PASSWORD).andExpect(status().isOk());
         reset(token, "baska-bir-parola-789").andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_TOKEN"));
-        tokenFromMail("değiştirildi"); // bildirim e-postası gitti
+        assertThat(emailsTo(email, "değiştirildi")).isEqualTo(1); // bildirim e-postası gitti (bağlantı içermez)
     }
 
     @Test

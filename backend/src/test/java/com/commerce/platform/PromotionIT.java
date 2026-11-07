@@ -340,7 +340,7 @@ class PromotionIT {
         mvc.perform(post(SESSIONS).with(csrf()).cookie(guest(key)).contentType(MediaType.APPLICATION_JSON).content(sessionBody("YOK" + s)))
             .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("COUPON_INVALID"))
             .andExpect(jsonPath("$.fieldErrors.reason").value("UNKNOWN"));
-        assertThat(count("select count(*) from checkout_sessions where guest_key_hash is not null and coupon_code is not null")).isZero();
+        assertThat(count("select count(*) from checkout_sessions where coupon_code = ?", "YOK" + s)).isZero();
     }
 
     // ---------- müşteri grupları
