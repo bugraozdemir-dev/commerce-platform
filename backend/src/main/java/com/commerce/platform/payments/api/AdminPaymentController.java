@@ -90,6 +90,12 @@ class AdminPaymentController {
             .map(l -> new RefundService.RestockLine(l.orderItemId(), l.warehouseId(), l.quantity())).toList());
     }
 
+    @Operation(summary = "Siparişin ödeme denemeleri (yeni önce): durum, iade tutarları, inceleme bilgisi")
+    @GetMapping("/api/v1/admin/orders/{number}/payments")
+    List<AdminPaymentView> paymentsOf(@PathVariable String number) {
+        return refunds.paymentsForOrder(number);
+    }
+
     private static ResponseEntity<RefundView> respond(RefundService.Initiated result) {
         HttpStatus status = result.uncertain() ? HttpStatus.ACCEPTED : result.created() ? HttpStatus.CREATED : HttpStatus.OK;
         return ResponseEntity.status(status).body(result.refund());

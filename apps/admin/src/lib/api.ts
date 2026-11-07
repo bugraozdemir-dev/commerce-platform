@@ -32,10 +32,14 @@ async function csrfToken(): Promise<string> {
 
 export async function api<T>(
    path: string,
-   options: { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown } = {},
+   options: {
+      method?: "GET" | "POST" | "PUT" | "DELETE";
+      body?: unknown;
+      headers?: Record<string, string>;
+   } = {},
 ): Promise<T> {
    const method = options.method ?? "GET";
-   const headers: Record<string, string> = {};
+   const headers: Record<string, string> = { ...(options.headers ?? {}) };
    if (options.body !== undefined) headers["Content-Type"] = "application/json";
    if (method !== "GET") headers["X-XSRF-TOKEN"] = await csrfToken();
 

@@ -4,6 +4,7 @@ import com.commerce.platform.admin.AdminAuditService;
 import com.commerce.platform.admin.AdminPrincipal;
 import com.commerce.platform.inventory.ReturnedStock;
 import com.commerce.platform.orders.OrderPayments;
+import com.commerce.platform.payments.api.AdminPaymentView;
 import com.commerce.platform.payments.api.RefundItemView;
 import com.commerce.platform.payments.api.RefundView;
 import com.commerce.platform.payments.api.ReviewPaymentView;
@@ -184,6 +185,14 @@ public class RefundService {
     public List<RefundView> listForOrder(String orderNumber) {
         OrderPayments.PayableOrder order = orders.forAdmin(orderNumber).orElseThrow(() -> ApiException.notFound("Sipariş"));
         return refunds.listForOrder(order.id()).stream().map(this::view).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdminPaymentView> paymentsForOrder(String orderNumber) {
+        OrderPayments.PayableOrder order = orders.forAdmin(orderNumber).orElseThrow(() -> ApiException.notFound("Sipariş"));
+        return payments.listForOrder(order.id()).stream()
+            .map(p -> new AdminPaymentView(p.id(), p.provider(), p.status(), p.amountMinor(), p.refundedMinor(), p.refundPendingMinor(),
+                p.currency(), p.providerReference(), p.failureCode(), p.needsReview(), p.reviewReason(), p.createdAt())).toList();
     }
 
     @Transactional(readOnly = true)

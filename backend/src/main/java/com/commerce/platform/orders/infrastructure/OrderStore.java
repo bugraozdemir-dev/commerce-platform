@@ -225,4 +225,54 @@ public class OrderStore {
         return jdbc.update("update orders set status = 'CANCELLED', cancelled_at = now(), cancel_reason = ?, updated_at = now() "
             + "where id = ? and status = 'CONFIRMED'", reason, id);
     }
+
+    // ---------- admin okuma (3f)
+    public record AdminSummaryRow(String orderNumber, String status, Instant createdAt, String contactEmail, long totalMinor,
+                                  String currency, boolean registered, long itemCount) {}
+
+    public record AdminItemRow(UUID id, ItemRow item) {}
+
+    public record HistoryRow(String fromStatus, String toStatus, String reason, String actorType, UUID actorId, Instant createdAt) {}
+
+    public record ExtraRow(String distanceSalesVersion, Instant distanceSalesAcceptedAt, String consentIp, String cancelReason) {}
+
+    private static final String ADMIN_FILTER = "where (?::text is null or o.status = ?::text) "
+        + "and (?::text is null or o.order_number ilike ?::text escape '\\' or o.contact_email ilike ?::text escape '\\') ";
+
+    public List<AdminSummaryRow> adminSummaries(String status, String likePattern, int limit, int offset) {
+        return jdbc.query("select o.order_number, o.status, o.created_at, o.contact_email, o.total_minor, o.currency, "
+                + "(o.customer_id is not null) as registered, "
+                + "(select coalesce(sum(i.quantity), 0) from order_items i where i.order_id = o.id) as item_count "
+                + "from orders o " + ADMIN_FILTER + "order by o.created_at desc, o.id limit ? offset ?",
+            (rs, n) -> new AdminSummaryRow(rs.getString("order_number"), rs.getString("status"), instant(rs, "created_at"),
+                rs.getString("contact_email"), rs.getLong("total_minor"), rs.getString("currency"), rs.getBoolean("registered"),
+                rs.getLong("item_count")),
+            status, status, likePattern, likePattern, likePattern, limit, offset);
+    }
+
+    public long countAdmin(String status, String likePattern) {
+        Long n = jdbc.queryForObject("select count(*) from orders o " + ADMIN_FILTER, Long.class,
+            status, status, likePattern, likePattern, likePattern);
+        return n == null ? 0 : n;
+    }
+
+    public List<AdminItemRow> adminItems(UUID orderId) {
+        return jdbc.query("select id, variant_id, product_id, product_name, variant_name, sku, attributes::text as attributes, quantity, "
+                + "list_unit_price_minor, unit_price_minor, discount_minor, line_total_minor, tax_rate_percent, line_tax_minor "
+                + "from order_items where order_id = ? order by line_no",
+            (rs, i) -> new AdminItemRow(rs.getObject("id", UUID.class), ITEM.mapRow(rs, i)), orderId);
+    }
+
+    public List<HistoryRow> history(UUID orderId) {
+        return jdbc.query("select from_status, to_status, reason, actor_type, actor_id, created_at from order_status_history "
+                + "where order_id = ? order by created_at, id",
+            (rs, i) -> new HistoryRow(rs.getString("from_status"), rs.getString("to_status"), rs.getString("reason"),
+                rs.getString("actor_type"), rs.getObject("actor_id", UUID.class), instant(rs, "created_at")), orderId);
+    }
+
+    public Optional<ExtraRow> extra(UUID orderId) {
+        return jdbc.query("select distance_sales_version, distance_sales_accepted_at, consent_ip, cancel_reason from orders where id = ?",
+            (rs, i) -> new ExtraRow(rs.getString("distance_sales_version"), instant(rs, "distance_sales_accepted_at"),
+                rs.getString("consent_ip"), rs.getString("cancel_reason")), orderId).stream().findFirst();
+    }
 }

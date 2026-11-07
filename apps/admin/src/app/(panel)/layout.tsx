@@ -17,6 +17,16 @@ const CATALOG = ["OWNER", "CATALOG_MANAGER"];
 // Menü yalnızca kolaylık içindir; asıl yetki denetimi backend'dedir (yetkisiz uç 403 döner).
 const NAV: { href: string; label: string; roles?: string[] }[] = [
    { href: "/", label: "Panel" },
+   {
+      href: "/orders",
+      label: "Siparişler",
+      roles: ["OWNER", "ORDER_MANAGER", "SUPPORT"],
+   },
+   {
+      href: "/payments/review",
+      label: "Ödeme incelemesi",
+      roles: ["OWNER", "ORDER_MANAGER"],
+   },
    { href: "/products", label: "Ürünler", roles: CATALOG },
    { href: "/brands", label: "Markalar", roles: CATALOG },
    { href: "/categories", label: "Kategoriler", roles: CATALOG },

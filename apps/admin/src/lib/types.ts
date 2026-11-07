@@ -120,3 +120,142 @@ export type CustomerGroup = {
    validityDays: number;
    active: boolean;
 };
+
+export type PostalAddress = {
+   recipientName: string;
+   phone: string;
+   province: string;
+   district: string;
+   neighborhood: string | null;
+   addressLine: string;
+   postalCode: string | null;
+};
+
+export type AdminOrderSummary = {
+   orderNumber: string;
+   status: string;
+   createdAt: string;
+   contactEmail: string;
+   totalMinor: number;
+   currency: string;
+   itemCount: number;
+   registered: boolean;
+};
+
+export type AdminOrderItem = {
+   id: string;
+   variantId: string;
+   sku: string;
+   productName: string;
+   variantName: string;
+   attributes: Record<string, string>;
+   quantity: number;
+   listUnitPriceMinor: number;
+   unitPriceMinor: number;
+   discountMinor: number;
+   lineTotalMinor: number;
+   taxRatePercent: number;
+   lineTaxMinor: number;
+};
+
+export type AdminOrderDetail = {
+   id: string;
+   orderNumber: string;
+   status: string;
+   createdAt: string;
+   contactEmail: string;
+   customerId: string | null;
+   shippingAddress: PostalAddress;
+   billingAddress: PostalAddress;
+   items: AdminOrderItem[];
+   shipping: {
+      code: string;
+      name: string;
+      carrierCode: string;
+      feeMinor: number;
+      taxRatePercent: number;
+      taxMinor: number;
+      estimatedDaysMin: number;
+      estimatedDaysMax: number;
+   };
+   totals: {
+      itemsSubtotalMinor: number;
+      discountMinor: number;
+      shippingMinor: number;
+      totalMinor: number;
+      taxIncludedMinor: number;
+      taxBreakdown: { ratePercent: number; taxMinor: number }[];
+      currency: string;
+   };
+   discounts: {
+      promotionId: string;
+      name: string;
+      couponCode: string | null;
+      discountMinor: number;
+   }[];
+   history: {
+      fromStatus: string | null;
+      toStatus: string;
+      reason: string | null;
+      actorType: string;
+      actorId: string | null;
+      createdAt: string;
+   }[];
+   consent: {
+      distanceSalesVersion: string | null;
+      acceptedAt: string | null;
+      ip: string | null;
+   };
+   cancelReason: string | null;
+   paymentDeadline: string | null;
+   paymentStarted: boolean;
+};
+
+export type AdminPayment = {
+   id: string;
+   provider: string;
+   status: string;
+   amountMinor: number;
+   refundedMinor: number;
+   refundPendingMinor: number;
+   currency: string;
+   providerReference: string | null;
+   failureCode: string | null;
+   needsReview: boolean;
+   reviewReason: string | null;
+   createdAt: string;
+};
+
+export type RefundItem = {
+   orderItemId: string;
+   quantity: number;
+   amountMinor: number;
+   restockedQuantity: number;
+};
+
+export type Refund = {
+   id: string;
+   paymentId: string;
+   orderId: string;
+   kind: string;
+   status: string;
+   amountMinor: number;
+   shippingMinor: number;
+   currency: string;
+   reason: string;
+   note: string | null;
+   failureCode: string | null;
+   createdAt: string;
+   items: RefundItem[];
+};
+
+export type ReviewPayment = {
+   paymentId: string;
+   orderNumber: string;
+   provider: string;
+   status: string;
+   amountMinor: number;
+   refundedMinor: number;
+   reviewReason: string;
+   createdAt: string;
+};
