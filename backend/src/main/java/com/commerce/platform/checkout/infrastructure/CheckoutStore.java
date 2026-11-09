@@ -93,4 +93,14 @@ public class CheckoutStore {
     public int markProcessing(UUID id) {
         return jdbc.update("update checkout_sessions set status = 'PROCESSING', updated_at = now() where id = ? and status = 'QUOTED'", id);
     }
+
+    /** Ödeme tamamlandı: yalnızca PROCESSING oturum COMPLETED olur (ADR-0026). */
+    public int completeIfProcessing(UUID id) {
+        return jdbc.update("update checkout_sessions set status = 'COMPLETED', updated_at = now() where id = ? and status = 'PROCESSING'", id);
+    }
+
+    /** Ödenmemiş sipariş iptal edildi: yalnızca PROCESSING oturum FAILED olur. COMPLETED oturuma dokunulmaz. */
+    public int failIfProcessing(UUID id) {
+        return jdbc.update("update checkout_sessions set status = 'FAILED', updated_at = now() where id = ? and status = 'PROCESSING'", id);
+    }
 }

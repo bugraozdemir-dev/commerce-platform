@@ -2,10 +2,7 @@ package com.commerce.platform.orders.application;
 
 import com.commerce.platform.inventory.StockReservations;
 import com.commerce.platform.notifications.EmailOutbox;
-import com.commerce.platform.orders.OrderSnapshot;
-import com.commerce.platform.orders.OrderView;
-import com.commerce.platform.orders.PlaceOrder;
-import com.commerce.platform.orders.PlaceResult;
+import com.commerce.platform.orders.*;
 import com.commerce.platform.orders.api.OrderSummary;
 import com.commerce.platform.orders.domain.OrderStatus;
 import com.commerce.platform.orders.infrastructure.OrderStore;
@@ -16,6 +13,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,7 +35,7 @@ public class OrderService {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final TypeReference<Map<String, String>> ATTRIBUTES = new TypeReference<>() {};
     private static final TypeReference<List<OrderSnapshot.Tax>> TAXES = new TypeReference<>() {};
-
+    private final ApplicationEventPublisher events;
     private final OrderStore store;
     private final StockReservations reservations;
     private final EmailOutbox emails;
@@ -49,7 +47,7 @@ public class OrderService {
     private final String storeName;
 
     OrderService(OrderStore store, StockReservations reservations, EmailOutbox emails, ObjectMapper mapper,
-                 PlatformTransactionManager transactionManager,
+                 PlatformTransactionManager transactionManager, ApplicationEventPublisher events,
                  @Value("${app.orders.number-prefix:SP}") String prefix,
                  @Value("${app.orders.reservation-ttl-minutes:30}") int ttlMinutes,
                  @Value("${app.public.base-url}") String baseUrl,
@@ -59,6 +57,7 @@ public class OrderService {
         this.emails = emails;
         this.mapper = mapper;
         this.tx = new TransactionTemplate(transactionManager);
+        this.events = events;
         OrderNumbers.format(prefix, 2000, 1); // geçersiz önek uygulama başlarken hata verir
         this.prefix = prefix;
         this.reservationTtl = Duration.ofMinutes(ttlMinutes);
@@ -188,6 +187,7 @@ public class OrderService {
         }
         store.addHistory(row.id(), OrderStatus.PENDING_PAYMENT.name(), OrderStatus.CANCELLED.name(), reason, actorType, actorId);
         reservations.release(row.id());
+        events.publishEvent(new OrderEvents.Cancelled(row.id(), row.checkoutSessionId(), reason));
         OrderStore.Row fresh = store.findById(row.id()).orElseThrow();
         sendCancelledEmail(fresh, reason);
         return toView(fresh);

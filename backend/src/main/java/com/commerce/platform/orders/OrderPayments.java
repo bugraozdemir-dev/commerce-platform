@@ -9,6 +9,7 @@ import com.commerce.platform.shared.ApiException;
 import com.commerce.platform.shared.Hashing;
 import com.commerce.platform.shared.MoneyFormat;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,13 +34,15 @@ public class OrderPayments {
     private final EmailOutbox emails;
     private final String storeName;
     private final OrderService orderService;
-    OrderPayments(OrderStore store, StockReservations reservations, EmailOutbox emails, OrderService orderService,
+    private final ApplicationEventPublisher events;
+    OrderPayments(OrderStore store, StockReservations reservations, EmailOutbox emails, OrderService orderService, ApplicationEventPublisher events,
                   @Value("${app.public.store-name}") String storeName) {
         this.store = store;
         this.reservations = reservations;
         this.emails = emails;
         this.storeName = storeName;
         this.orderService = orderService;
+        this.events = events;
     }
 
     /** Yalnızca müşterinin KENDİ siparişi. */
@@ -115,6 +118,7 @@ public class OrderPayments {
             throw new IllegalStateException("Sipariş satırı kilitliyken onaylanamadı (tutarsızlık)");
         }
         store.addHistory(orderId, "PENDING_PAYMENT", "CONFIRMED", "PAYMENT_SUCCEEDED", "SYSTEM", null);
+        events.publishEvent(new OrderEvents.Confirmed(orderId, row.checkoutSessionId()));
         emails.enqueue(row.contactEmail(), "Ödemeniz alındı: " + row.orderNumber(),
             "Merhaba,\n\n" + storeName + " siparişiniz (" + row.orderNumber() + ") için "
                 + MoneyFormat.formatMinor(row.totalMinor(), row.currency()) + " tutarındaki ödemeniz alındı ve siparişiniz onaylandı.\n\n"
