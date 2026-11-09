@@ -65,6 +65,10 @@ app:
     allow-sandbox-with-secure-cookies: false   # sandbox + SECURE_COOKIES=true birlikte açılmaz (yanlışlıkla canlıda sahte ödeme olmasın)
     sandbox:
       webhook-secret: ${SANDBOX_WEBHOOK_SECRET:sandbox-webhook-secret-change-me}
+  shipping:
+    provider: ${SHIPPING_PROVIDER:sandbox}
+    sandbox:
+      webhook-secret: ${SANDBOX_SHIPPING_WEBHOOK_SECRET:sandbox-shipping-secret-change-me}
   pricing:
     max-total-discount-percent: 70   # bir siparişte tüm kampanyaların toplam indirim üst sınırı (kalem toplamının yüzdesi)
   storage:

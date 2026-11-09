@@ -5,6 +5,7 @@ public enum StockAdjustmentReason {
     RECEIVED(true, false),
     FOUND(true, false),
     RETURNED(true, false),
+    SHIPPED(false, false),
     CORRECTION(true, true),
     DAMAGED(false, true),
     LOST(false, true);

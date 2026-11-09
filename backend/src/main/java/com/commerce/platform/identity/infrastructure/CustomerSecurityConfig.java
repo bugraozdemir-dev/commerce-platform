@@ -42,9 +42,10 @@ class CustomerSecurityConfig {
                 .requestMatchers("/api/v1/checkout", "/api/v1/checkout/**").permitAll()
                 .requestMatchers("/api/v1/orders/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/v1/payments/webhooks/**").permitAll() // kimlik doğrulama imza iledir
+                .requestMatchers(HttpMethod.POST, "/api/v1/shipping/webhooks/**").permitAll() // kimlik doğrulama imza iledir
                 .anyRequest().denyAll())
             .csrf(c -> c.csrfTokenRepository(csrfRepository).csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
-                .ignoringRequestMatchers("/api/v1/payments/webhooks/**")) // sağlayıcının sunucusu çerez/CSRF taşımaz
+                .ignoringRequestMatchers("/api/v1/payments/webhooks/**", "/api/v1/shipping/webhooks/**")) // sağlayıcının sunucusu çerez/CSRF taşımaz
             .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)
             .httpBasic(b -> b.disable())
             .formLogin(f -> f.disable())

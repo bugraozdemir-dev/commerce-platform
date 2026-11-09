@@ -8,7 +8,7 @@ public enum OrderStatus {
         return switch (this) {
             case PENDING_PAYMENT -> next == CONFIRMED || next == CANCELLED;
             case CONFIRMED -> next == PROCESSING || next == CANCELLED;
-            case PROCESSING -> next == PARTIALLY_FULFILLED || next == FULFILLED || next == CANCELLED;
+            case PROCESSING -> next == CONFIRMED || next == PARTIALLY_FULFILLED || next == FULFILLED || next == CANCELLED;
             case PARTIALLY_FULFILLED -> next == FULFILLED;
             case FULFILLED -> next == COMPLETED;
             case CANCELLED, COMPLETED -> false;

@@ -41,4 +41,11 @@ class OrderStatusTest {
         }
         assertThat(OrderStatus.PENDING_PAYMENT.isTerminal()).isFalse();
     }
+
+    @Test
+    void preparationCanBeRolledBackBeforeAnythingShips() {
+        assertThat(OrderStatus.PROCESSING.canTransitionTo(OrderStatus.CONFIRMED)).isTrue();
+        assertThat(OrderStatus.PARTIALLY_FULFILLED.canTransitionTo(OrderStatus.CONFIRMED)).isFalse();
+        assertThat(OrderStatus.FULFILLED.canTransitionTo(OrderStatus.PROCESSING)).isFalse();
+    }
 }

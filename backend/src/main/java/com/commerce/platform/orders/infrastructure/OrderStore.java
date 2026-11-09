@@ -275,4 +275,9 @@ public class OrderStore {
             (rs, i) -> new ExtraRow(rs.getString("distance_sales_version"), instant(rs, "distance_sales_accepted_at"),
                 rs.getString("consent_ip"), rs.getString("cancel_reason")), orderId).stream().findFirst();
     }
+
+    /** Atomik durum geçişi: yalnızca beklenen önceki durumdaysa uygulanır. */
+    public int transition(UUID id, String from, String to) {
+        return jdbc.update("update orders set status = ?, updated_at = now() where id = ? and status = ?", to, id, from);
+    }
 }

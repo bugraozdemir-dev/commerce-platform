@@ -160,6 +160,65 @@ public class StockReservations {
             + "where reference_id = ? and status = 'ACTIVE' and on_hold", referenceId);
     }
 
+    /**
+     * Sevkiyat: onaylı (COMMITTED) rezervasyondan sipariş referansı için bir varyantın adedini tüketir; on_hand ve reserved birlikte düşer, SHIPPED hareketi yazılır.
+     * Yetmezse 409 (hiçbir şey kaydedilmez, çağıranın işlemi geri alınır).
+     */
+    /**
+     * Sevkiyat: onaylı (COMMITTED) rezervasyondan sipariş referansı için bir varyantın adedini tüketir; on_hand ve reserved birlikte düşer,
+     * SHIPPED nedenli SALE hareketi yazılır. Yetmezse 409 (hiçbir şey kaydedilmez, çağıranın işlemi geri alınır).
+     */
+    @Transactional
+    public void consume(UUID referenceId, UUID variantId, int quantity) {
+        lockReference(referenceId);
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+            select r.id, r.inventory_item_id, r.quantity - r.consumed_quantity - r.released_quantity as open
+              from stock_reservations r join inventory_items i on i.id = r.inventory_item_id
+             where r.reference_id = ? and i.variant_id = ? and r.status = 'COMMITTED'
+               and r.quantity - r.consumed_quantity - r.released_quantity > 0
+             order by i.warehouse_id for update of r""", referenceId, variantId);
+        int left = quantity;
+        for (Map<String, Object> row : rows) {
+            if (left == 0) {
+                break;
+            }
+            int take = Math.min(left, ((Number) row.get("open")).intValue());
+            Object itemId = row.get("inventory_item_id");
+            jdbc.update("update stock_reservations set consumed_quantity = consumed_quantity + ?, updated_at = now() where id = ?", take, row.get("id"));
+            if (jdbc.update("update inventory_items set on_hand = on_hand - ?, reserved = reserved - ?, updated_at = now() "
+                + "where id = ? and reserved >= ? and on_hand >= ?", take, take, itemId, take, take) != 1) {
+                throw new IllegalStateException("Stok kalemi tutarsız (varyant " + variantId + ")");
+            }
+            Integer onHandAfter = jdbc.queryForObject("select on_hand from inventory_items where id = ?", Integer.class, itemId);
+            jdbc.update("insert into stock_movements (id, inventory_item_id, movement_type, quantity_delta, on_hand_after, reason) values (?, ?, 'SALE', ?, ?, 'SHIPPED')",
+                UUID.randomUUID(), itemId, -take, onHandAfter);
+            left -= take;
+        }
+        if (left > 0) {
+            throw ApiException.conflict("SHIPMENT_STOCK_NOT_RESERVED", "Bu sipariş için ayrılmış stok yetersiz (varyant " + variantId + ").");
+        }
+    }
+
+    /** Her şey gönderildikten sonra artakalan rezervasyonu (kısmi iade edilmiş kalemler) serbest bırakır: raf stoğu değişmez, yalnızca reserved düşer. İdempotent. */
+    @Transactional
+    public void releaseRemainder(UUID referenceId) {
+        lockReference(referenceId);
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+            select r.id, r.inventory_item_id, r.quantity - r.consumed_quantity - r.released_quantity as open
+              from stock_reservations r
+             where r.reference_id = ? and r.status = 'COMMITTED'
+               and r.quantity - r.consumed_quantity - r.released_quantity > 0
+             order by r.inventory_item_id for update""", referenceId);
+        for (Map<String, Object> row : rows) {
+            int open = ((Number) row.get("open")).intValue();
+            if (jdbc.update("update inventory_items set reserved = reserved - ?, updated_at = now() where id = ? and reserved >= ?",
+                open, row.get("inventory_item_id"), open) != 1) {
+                throw new IllegalStateException("Stok kalemi tutarsız (rezervasyon " + row.get("id") + ")");
+            }
+            jdbc.update("update stock_reservations set released_quantity = released_quantity + ?, updated_at = now() where id = ?", open, row.get("id"));
+        }
+    }
+
     /** Süresi dolmuş, bekleme işaretsiz ACTIVE rezervasyonları EXPIRED yapar. Referans başına ayrı işlem. İşlenen satır sayısını döner. */
     public int expireDue() {
         List<UUID> references = jdbc.queryForList("select distinct reference_id from stock_reservations where "
@@ -182,20 +241,27 @@ public class StockReservations {
     // ---------- iç işlemler
     private int close(UUID referenceId, String newStatus, String condition) {
         Map<UUID, Integer> perItem = new LinkedHashMap<>();
-        jdbc.query("update stock_reservations set status = ?, on_hold = false, closed_at = now(), updated_at = now() "
-                + "where reference_id = ? and " + condition + " returning inventory_item_id, quantity",
+        jdbc.query("""
+            with before as (
+                select id, quantity - consumed_quantity - released_quantity as open
+                  from stock_reservations where reference_id = ? and %s for update)
+            update stock_reservations r set status = ?, on_hold = false, closed_at = now(), updated_at = now(),
+                   released_quantity = r.released_quantity + b.open
+              from before b where r.id = b.id
+            returning r.inventory_item_id, b.open as open_before""".formatted(condition),
             rs -> {
-                perItem.merge(rs.getObject("inventory_item_id", UUID.class), rs.getInt("quantity"), Integer::sum);
-            }, newStatus, referenceId);
+                perItem.merge(rs.getObject("inventory_item_id", UUID.class), rs.getInt("open_before"), Integer::sum);
+            }, referenceId, newStatus);
         if (perItem.isEmpty()) {
             return 0;
         }
-        // Aynı kilit sırası: (variant_id, warehouse_id)
         List<UUID> ordered = jdbc.queryForList("select id from inventory_items where id in (" + placeholders(perItem.size())
             + ") order by variant_id, warehouse_id for update", UUID.class, perItem.keySet().toArray());
         for (UUID itemId : ordered) {
-            jdbc.update("update inventory_items set reserved = reserved - ?, updated_at = now() where id = ?",
-                perItem.get(itemId), itemId);
+            int open = perItem.get(itemId);
+            if (open > 0) {
+                jdbc.update("update inventory_items set reserved = reserved - ?, updated_at = now() where id = ?", open, itemId);
+            }
         }
         return perItem.size();
     }
