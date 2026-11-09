@@ -303,4 +303,48 @@ class ShipmentIT extends PaymentFlowSupport {
         assertThat(reserved(o.id())).isZero();
     }
 
+    @Test
+    void theShippableViewComputesQuantitiesOnTheServerAndStaysConsistentWithCreation() throws Exception {
+        Order o = paidOrder(10000, 3);
+        UUID item = orderItemId(o.id());
+        String url = "/api/v1/admin/orders/" + o.number() + "/shippable";
+
+        mvc.perform(get(url).with(user(owner))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.canCreate").value(true)).andExpect(jsonPath("$.blockedReason").value(org.hamcrest.Matchers.nullValue()))
+            .andExpect(jsonPath("$.items[0].orderItemId").value(item.toString())).andExpect(jsonPath("$.items[0].sku").isNotEmpty())
+            .andExpect(jsonPath("$.items[0].ordered").value(3)).andExpect(jsonPath("$.items[0].shippable").value(3));
+
+        sandbox.behaveNextRefund(RefundBehavior.INSTANT);
+        refundItems(owner, o.number(), itemsBody(item, 1, false), key()).andExpect(status().isCreated());
+        UUID shipment = shipmentIdFrom(ship(owner, o, item, 1, key()).andExpect(status().isCreated()));
+        mvc.perform(get(url).with(user(owner)))
+            .andExpect(jsonPath("$.items[0].refunded").value(1)).andExpect(jsonPath("$.items[0].inShipments").value(1))
+            .andExpect(jsonPath("$.items[0].shippable").value(1));
+
+        mvc.perform(post("/api/v1/admin/shipments/" + shipment + "/cancel").with(user(owner)).with(csrf())).andExpect(status().isOk());
+        mvc.perform(get(url).with(user(owner))).andExpect(jsonPath("$.items[0].inShipments").value(0)).andExpect(jsonPath("$.items[0].shippable").value(2));
+
+        ship(owner, o, item, 3, key()).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SHIPMENT_QUANTITY_EXCEEDED"));
+        ship(owner, o, item, 2, key()).andExpect(status().isCreated());
+        mvc.perform(get(url).with(user(owner))).andExpect(jsonPath("$.canCreate").value(false))
+            .andExpect(jsonPath("$.blockedReason").value("NOTHING_TO_SHIP")).andExpect(jsonPath("$.items[0].shippable").value(0));
+    }
+
+    @Test
+    void theShippableViewReportsWhyCreationIsBlockedAndIsRoleProtected() throws Exception {
+        Order unpaid = placeOrder(10000, 1);
+        mvc.perform(get("/api/v1/admin/orders/" + unpaid.number() + "/shippable").with(user(owner)))
+            .andExpect(jsonPath("$.canCreate").value(false)).andExpect(jsonPath("$.blockedReason").value("ORDER_NOT_SHIPPABLE"));
+
+        Order o = paidOrder(10000, 2);
+        cargo.behaveNext(Behavior.TIMEOUT_AFTER);
+        ship(owner, o, orderItemId(o.id()), 1, key()).andExpect(status().isAccepted());
+        mvc.perform(get("/api/v1/admin/orders/" + o.number() + "/shippable").with(user(owner)))
+            .andExpect(jsonPath("$.canCreate").value(false)).andExpect(jsonPath("$.blockedReason").value("SHIPMENT_IN_PROGRESS"));
+
+        mvc.perform(get("/api/v1/admin/orders/" + o.number() + "/shippable").with(user(admin(AdminRole.SUPPORT)))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/admin/orders/" + o.number() + "/shippable")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/admin/orders/SP-2026-9999999/shippable").with(user(owner))).andExpect(status().isNotFound());
+    }
+
 }

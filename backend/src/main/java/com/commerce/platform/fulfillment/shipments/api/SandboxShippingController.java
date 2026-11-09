@@ -40,10 +40,9 @@ class SandboxShippingController {
         this.store = store;
     }
 
-    @Operation(summary = "Sandbox durumu: sıradaki gönderi oluşturma davranışı ve sağlayıcıdaki gönderi sayısı")
     @GetMapping("/overview")
     Map<String, Object> overview() {
-        return Map.of("behavior", sandbox.nextBehavior().name(), "shipmentCount", sandbox.shipmentCount());
+        return Map.of("behavior", sandbox.nextBehavior().name(), "shipmentCount", sandbox.shipmentCount(), "shipments", store.recent(20));
     }
 
     @Operation(summary = "Sıradaki gönderi OLUŞTURMA çağrısının davranışını belirle (tek seferlik)")

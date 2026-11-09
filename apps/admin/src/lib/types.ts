@@ -347,3 +347,45 @@ export type AdminAccount = {
   lastLoginAt: string | null;
   createdAt: string;
 };
+
+export type Shipment = {
+  id: string;
+  status: "REQUESTED" | "CREATED" | "IN_TRANSIT" | "DELIVERED" | "CANCELLED";
+  carrierCode: string;
+  trackingNumber: string | null;
+  labelUrl: string | null;
+  failureCode: string | null;
+  createdAt: string;
+  shippedAt: string | null;
+  deliveredAt: string | null;
+  items: { orderItemId: string; quantity: number }[];
+};
+
+export type ShippableItem = {
+  orderItemId: string;
+  sku: string;
+  productName: string;
+  variantName: string;
+  ordered: number;
+  refunded: number;
+  inShipments: number;
+  shippable: number;
+};
+
+export type Shippable = {
+  canCreate: boolean;
+  blockedReason: string | null;
+  items: ShippableItem[];
+};
+
+export type SandboxShippingOverview = {
+  behavior: string;
+  shipmentCount: number;
+  shipments: {
+    id: string;
+    orderNumber: string;
+    status: string;
+    trackingNumber: string | null;
+    createdAt: string;
+  }[];
+};

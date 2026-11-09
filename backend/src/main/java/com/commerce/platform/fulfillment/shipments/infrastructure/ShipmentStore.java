@@ -16,6 +16,7 @@ public class ShipmentStore {
                       String trackingNumber, String labelUrl, String failureCode, Instant createdAt, Instant shippedAt, Instant deliveredAt) {}
 
     public record ItemRow(UUID orderItemId, int quantity) {}
+    public record RecentRow(UUID id, String orderNumber, String status, String trackingNumber, Instant createdAt) {}
 
     private static final String COLUMNS = "id, order_id, provider, carrier_code, idempotency_key, status, provider_reference, tracking_number, "
         + "label_url, failure_code, created_at, shipped_at, delivered_at";
@@ -125,5 +126,12 @@ public class ShipmentStore {
 
     public void setEventOutcome(String provider, String eventId, String outcome) {
         jdbc.update("update shipment_events set outcome = ? where provider = ? and provider_event_id = ?", outcome, provider, eventId);
+    }
+
+    public List<RecentRow> recent(int limit) {
+        return jdbc.query("select s.id, o.order_number, s.status, s.tracking_number, s.created_at from shipments s "
+                + "join orders o on o.id = s.order_id order by s.created_at desc, s.id limit ?",
+            (rs, i) -> new RecentRow(rs.getObject("id", UUID.class), rs.getString("order_number"), rs.getString("status"),
+                rs.getString("tracking_number"), instant(rs.getObject("created_at", OffsetDateTime.class))), limit);
     }
 }

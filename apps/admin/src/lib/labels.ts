@@ -97,3 +97,19 @@ export const adminRoleLabels: Record<string, string> = {
   CATALOG_MANAGER: "Katalog yöneticisi",
   SUPPORT: "Destek (yalnızca sipariş okuma)",
 };
+
+export const shipmentStatusLabels: Record<string, string> = {
+  REQUESTED: "Kargo yanıtı bekleniyor",
+  CREATED: "Etiket hazır",
+  IN_TRANSIT: "Yolda",
+  DELIVERED: "Teslim edildi",
+  CANCELLED: "İptal edildi",
+};
+
+export const shipBlockedLabels: Record<string, string> = {
+  ORDER_NOT_SHIPPABLE:
+    "Bu sipariş şu an gönderilemez (ödeme alınmamış ya da iptal/tamamlanmış).",
+  SHIPMENT_IN_PROGRESS:
+    "Kargodan yanıt alınamayan bir gönderi var. Önce onu sonuçlandırın ya da iptal edin.",
+  NOTHING_TO_SHIP: "Gönderilecek adet kalmadı.",
+};

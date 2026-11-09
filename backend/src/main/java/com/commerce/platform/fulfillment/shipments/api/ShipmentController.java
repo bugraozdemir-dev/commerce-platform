@@ -43,6 +43,12 @@ class ShipmentController {
         return shipments.listForOrder(number);
     }
 
+    @Operation(summary = "Gönderilebilir miktarlar: kalem başına sipariş, iade, aktif gönderi ve kalan adet; canCreate/blockedReason. Gönderi oluşturma doğrulaması aynı hesabı kullanır.")
+    @GetMapping("/api/v1/admin/orders/{number}/shippable")
+    ShippableView shippable(@PathVariable String number) {
+        return shipments.shippable(number);
+    }
+
     @Operation(summary = "Gönderiyi iptal et (yalnızca kargoya teslim edilmemiş). Tekrarı idempotent. Başka gönderi kalmazsa sipariş CONFIRMED'a döner. 409 SHIPMENT_NOT_CANCELLABLE.")
     @PostMapping("/api/v1/admin/shipments/{id}/cancel")
     ShipmentView cancel(@AuthenticationPrincipal AdminPrincipal admin, @PathVariable UUID id) {

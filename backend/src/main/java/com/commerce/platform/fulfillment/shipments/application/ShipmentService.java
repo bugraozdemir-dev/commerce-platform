@@ -3,6 +3,7 @@ package com.commerce.platform.fulfillment.shipments.application;
 import com.commerce.platform.admin.AdminAuditService;
 import com.commerce.platform.admin.AdminPrincipal;
 import com.commerce.platform.fulfillment.shipments.api.ShipmentView;
+import com.commerce.platform.fulfillment.shipments.api.ShippableView;
 import com.commerce.platform.fulfillment.shipments.domain.ShippingProvider;
 import com.commerce.platform.fulfillment.shipments.infrastructure.ShipmentStore;
 import com.commerce.platform.fulfillment.shipments.infrastructure.ShippingProviders;
@@ -119,6 +120,32 @@ public class ShipmentService {
         return store.listForOrder(order.id()).stream().map(this::view).toList();
     }
 
+    @Transactional(readOnly = true)
+    public ShippableView shippable(String orderNumber) {
+        OrderFulfillment.ShippableOrder order = orders.forAdmin(orderNumber).orElseThrow(() -> ApiException.notFound("Sipariş"));
+        List<ShippableView.Item> items = quantitiesFor(order);
+        String blocked = null;
+        if (!SHIPPABLE.contains(order.status())) {
+            blocked = "ORDER_NOT_SHIPPABLE";
+        } else if (store.hasRequested(order.id())) {
+            blocked = "SHIPMENT_IN_PROGRESS";
+        } else if (items.stream().noneMatch(i -> i.shippable() > 0)) {
+            blocked = "NOTHING_TO_SHIP";
+        }
+        return new ShippableView(blocked == null, blocked, items);
+    }
+
+    /** Gönderilebilir miktarın tek hesabı: sipariş adedi - iade edilen - iptal edilmemiş gönderilerdeki adet (en az 0). */
+    private List<ShippableView.Item> quantitiesFor(OrderFulfillment.ShippableOrder order) {
+        Map<UUID, Integer> refundedQty = refunded.forOrder(order.id());
+        Map<UUID, Integer> active = store.quantities(order.id(), false);
+        return order.items().stream().map(i -> {
+            int r = refundedQty.getOrDefault(i.id(), 0);
+            int a = active.getOrDefault(i.id(), 0);
+            return new ShippableView.Item(i.id(), i.sku(), i.productName(), i.variantName(), i.quantity(), r, a, Math.max(i.quantity() - r - a, 0));
+        }).toList();
+    }
+
     // ---------- Tx1
     private Prepared prepare(AdminPrincipal admin, String orderNumber, List<Line> lines, String key) {
         OrderFulfillment.ShippableOrder order = orders.forAdmin(orderNumber).orElseThrow(() -> ApiException.notFound("Sipariş"));
@@ -134,8 +161,8 @@ public class ShipmentService {
             throw ApiException.conflict("SHIPMENT_IN_PROGRESS", "Bu sipariş için sonuçlanmamış bir gönderi var. Sonuçlanmasını bekleyin ya da iptal edin.");
         }
         Map<UUID, OrderFulfillment.Item> items = ShipmentLifecycle.byId(order);
-        Map<UUID, Integer> refundedQty = refunded.forOrder(order.id());
-        Map<UUID, Integer> active = store.quantities(order.id(), false);
+        Map<UUID, Integer> shippableByItem = new java.util.HashMap<>();
+        quantitiesFor(order).forEach(i -> shippableByItem.put(i.orderItemId(), i.shippable()));
         Set<UUID> seen = new HashSet<>();
         for (Line line : lines) {
             OrderFulfillment.Item item = items.get(line.orderItemId());
@@ -145,7 +172,7 @@ public class ShipmentService {
             if (!seen.add(line.orderItemId())) {
                 throw ApiException.badRequest("DUPLICATE_SHIPMENT_LINE", "Aynı kalem istekte birden fazla kez geçiyor.");
             }
-            int remaining = item.quantity() - refundedQty.getOrDefault(item.id(), 0) - active.getOrDefault(item.id(), 0);
+            int remaining = shippableByItem.getOrDefault(item.id(), 0);
             if (line.quantity() > remaining) {
                 throw ApiException.conflict("SHIPMENT_QUANTITY_EXCEEDED", "Gönderilebilecek en fazla " + Math.max(remaining, 0) + " adet kaldı.");
             }
