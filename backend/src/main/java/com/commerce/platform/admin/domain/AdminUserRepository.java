@@ -1,17 +1,26 @@
 package com.commerce.platform.admin.domain;
 
-import java.time.Instant;
-import java.util.Optional;
-import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
 public interface AdminUserRepository extends JpaRepository<AdminUser, UUID> {
 
     Optional<AdminUser> findByEmail(String email);
+
+    boolean existsByEmail(String email);
+
+    List<AdminUser> findAllByOrderByCreatedAtAsc();
+
+    @Query(value = "select count(*) from admin_users where role = 'OWNER' and status = 'ACTIVE' and id <> :id", nativeQuery = true)
+    long countOtherActiveOwners(@Param("id") UUID id);
 
     /** Atomik: sayaç artar, eşik aşılırsa aynı UPDATE içinde kilitlenir (yarış yok). */
     @Transactional

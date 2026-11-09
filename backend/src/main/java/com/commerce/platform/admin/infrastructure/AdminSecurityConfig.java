@@ -34,6 +34,7 @@ class AdminSecurityConfig {
             .authorizeHttpRequests(a -> a
                 .requestMatchers(HttpMethod.GET, "/api/v1/admin/auth/csrf").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/v1/admin/auth/login").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/v1/admin/auth/set-password").permitAll()
                 .anyRequest().hasRole("ADMIN"))
             .csrf(c -> c.csrfTokenRepository(csrfRepository).csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
             .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)

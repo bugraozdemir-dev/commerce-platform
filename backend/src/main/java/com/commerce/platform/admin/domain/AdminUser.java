@@ -42,6 +42,10 @@ public class AdminUser {
     @Column(name = "last_login_at")
     private Instant lastLoginAt;
 
+    /** Boşsa hesap davetli: kullanıcı henüz şifresini belirlemedi. */
+    @Column(name = "password_set_at")
+    private Instant passwordSetAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -56,6 +60,14 @@ public class AdminUser {
         this.passwordHash = passwordHash;
         this.role = role;
         this.status = AdminStatus.ACTIVE;
+        this.passwordSetAt = Instant.now();
+    }
+
+    /** Davetli hesap: hash, kimsenin bilmediği rastgele bir şifrenin hash'idir; kullanıcı bağlantıyla kendi şifresini belirler. */
+    public static AdminUser invited(String email, String unusablePasswordHash, AdminRole role) {
+        AdminUser u = new AdminUser(email, unusablePasswordHash, role);
+        u.passwordSetAt = null;
+        return u;
     }
 
     @PrePersist
@@ -69,6 +81,22 @@ public class AdminUser {
         updatedAt = Instant.now();
     }
 
+    public void changeRole(AdminRole role) { this.role = role; }
+    public void changeStatus(AdminStatus status) { this.status = status; }
+
+    /** Şifre belirlenince kilit ve hatalı deneme sayacı da sıfırlanır. */
+    public void setPassword(String newHash) {
+        this.passwordHash = newHash;
+        this.passwordSetAt = Instant.now();
+        this.failedLoginCount = 0;
+        this.lockedUntil = null;
+    }
+
+    public void unlock() {
+        this.failedLoginCount = 0;
+        this.lockedUntil = null;
+    }
+
     public UUID getId() { return id; }
     public String getEmail() { return email; }
     public String getPasswordHash() { return passwordHash; }
@@ -77,4 +105,6 @@ public class AdminUser {
     public int getFailedLoginCount() { return failedLoginCount; }
     public Instant getLockedUntil() { return lockedUntil; }
     public Instant getLastLoginAt() { return lastLoginAt; }
+    public Instant getPasswordSetAt() { return passwordSetAt; }
+    public Instant getCreatedAt() { return createdAt; }
 }

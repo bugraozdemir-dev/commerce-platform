@@ -46,6 +46,7 @@ app:
   public:
     base-url: ${PUBLIC_BASE_URL:http://localhost:3000}   # e-postadaki bağlantıların adresi (storefront)
     store-name: ${STORE_NAME:Mağaza}
+    admin-url: ${ADMIN_PUBLIC_URL:http://localhost:3001}   # davet/sıfırlama bağlantılarının adresi (admin uygulaması)
   outbox:
     enabled: true
     poll-interval-ms: 5000

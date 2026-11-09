@@ -26,3 +26,5 @@
 | 0022 | İadeler ve uzlaştırma |
 | 0023 | Admin operasyon ekranları |
 | 0024 | Sandbox araçları ve yapılandırma ekranları |
+| 0025 | Admin kullanıcı yönetimi |
+| 0026 | Checkout oturumunun tamamlanması |
