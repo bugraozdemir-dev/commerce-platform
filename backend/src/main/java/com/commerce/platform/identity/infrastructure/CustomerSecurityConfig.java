@@ -43,6 +43,7 @@ class CustomerSecurityConfig {
                 .requestMatchers("/api/v1/orders/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/v1/payments/webhooks/**").permitAll() // kimlik doğrulama imza iledir
                 .requestMatchers(HttpMethod.POST, "/api/v1/shipping/webhooks/**").permitAll() // kimlik doğrulama imza iledir
+                .requestMatchers(HttpMethod.GET, "/api/v1/catalog/**").permitAll()
                 .anyRequest().denyAll())
             .csrf(c -> c.csrfTokenRepository(csrfRepository).csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
                 .ignoringRequestMatchers("/api/v1/payments/webhooks/**", "/api/v1/shipping/webhooks/**")) // sağlayıcının sunucusu çerez/CSRF taşımaz

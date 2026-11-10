@@ -29,3 +29,4 @@
 | 0025 | Admin kullanıcı yönetimi |
 | 0026 | Checkout oturumunun tamamlanması |
 | 0027 | Gönderiler ve sandbox kargo sağlayıcısı |
+| 0028 | Müşteriye açık katalog ve görseller |
