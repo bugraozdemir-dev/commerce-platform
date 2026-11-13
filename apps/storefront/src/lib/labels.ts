@@ -13,3 +13,20 @@ export const cartIssueLabels: Record<string, string> = {
   OUT_OF_STOCK: "Tükendi",
   INSUFFICIENT_STOCK: "İstenen adet stokta yok",
 };
+
+export const shipmentStatusLabels: Record<string, string> = {
+  CREATED: "Hazırlanıyor, kargoya verilecek",
+  IN_TRANSIT: "Yolda",
+  DELIVERED: "Teslim edildi",
+};
+
+// Bilinmeyen firma kodu olduğu gibi gösterilir.
+export const carrierNames: Record<string, string> = {
+  ARAS: "Aras Kargo",
+  YURTICI: "Yurtiçi Kargo",
+  MNG: "MNG Kargo",
+  PTT: "PTT Kargo",
+  SURAT: "Sürat Kargo",
+  UPS: "UPS",
+  HEPSIJET: "HepsiJET",
+};

@@ -11,6 +11,7 @@ import { paymentTarget } from "@/lib/payment";
 import { useMe } from "@/hooks/use-me";
 import type { OrderViewData, PaymentViewData } from "@/lib/types";
 import { Button } from "@/components/ui/button";
+import { ShipmentTracking } from "@/components/order/shipment-tracking";
 
 type Source = "guest" | "customer" | "pending" | "none";
 
@@ -281,7 +282,13 @@ export function OrderStatus({
           {a.district} / {a.province} {a.postalCode ?? ""}
         </p>
       </section>
-
+      {o.status !== "PENDING_PAYMENT" && o.status !== "CANCELLED" && (
+        <ShipmentTracking
+          number={number}
+          source={source === "customer" ? "customer" : "guest"}
+          token={token ?? null}
+        />
+      )}
       <Link href="/urunler" className="inline-block text-sm underline">
         Alışverişe devam et
       </Link>

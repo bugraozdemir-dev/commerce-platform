@@ -230,3 +230,12 @@ export type OrderSummaryData = {
   currency: string;
   itemCount: number;
 };
+
+export type ShipmentData = {
+  status: "CREATED" | "IN_TRANSIT" | "DELIVERED";
+  carrierCode: string;
+  trackingNumber: string | null;
+  shippedAt: string | null;
+  deliveredAt: string | null;
+  items: { productName: string; variantName: string; quantity: number }[];
+};

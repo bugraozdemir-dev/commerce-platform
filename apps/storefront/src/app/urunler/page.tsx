@@ -5,8 +5,7 @@ import { notFound } from "next/navigation";
 import { GridSkeleton, ProductGrid } from "@/components/catalog/product-card";
 import { activePath, buildTree, type CategoryNode } from "@/lib/category-tree";
 import { getBrands, getCategories, getProducts } from "@/lib/server-api";
-
-export const metadata: Metadata = { title: "Ürünler" };
+import { site } from "@/lib/site";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -20,6 +19,32 @@ const PAGE_SIZE = 24;
 
 const one = (v: string | string[] | undefined) =>
   (Array.isArray(v) ? v[0] : v)?.trim() || undefined;
+
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: SearchParams;
+}): Promise<Metadata> {
+  const sp = await searchParams;
+  const slug = one(sp.kategori);
+  const category = slug
+    ? (await getCategories()).find((c) => c.slug === slug)
+    : undefined;
+  // Süzgeçli/aramalı/sayfalı adresler indekslenmez; yalnızca düz liste ve kategori adresleri.
+  const filtered = ["marka", "q", "min", "max", "stok", "sirala", "sayfa"].some(
+    (k) => one(sp[k]),
+  );
+  return {
+    title: category ? category.name : "Ürünler",
+    description: category
+      ? `${category.name} kategorisindeki ürünleri inceleyin.`
+      : site.description,
+    alternates: {
+      canonical: category ? `/urunler?kategori=${category.slug}` : "/urunler",
+    },
+    robots: filtered ? { index: false, follow: true } : undefined,
+  };
+}
 
 // "250" ya da "250,50" (TL) -> kuruş; geçersizse undefined
 function toMinor(v: string | undefined): number | undefined {

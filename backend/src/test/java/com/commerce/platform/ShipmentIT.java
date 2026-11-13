@@ -35,7 +35,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ShipmentIT extends PaymentFlowSupport {
 
     private static final String HOOK = "/api/v1/shipping/webhooks/sandbox";
-
+    private record CustomerOrder(jakarta.servlet.http.Cookie session, String number, UUID id, long total) {}
     @Autowired SandboxShippingProvider cargo;
     @Autowired StockReservations reservations;
     AdminPrincipal owner;
@@ -345,6 +345,84 @@ class ShipmentIT extends PaymentFlowSupport {
         mvc.perform(get("/api/v1/admin/orders/" + o.number() + "/shippable").with(user(admin(AdminRole.SUPPORT)))).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/admin/orders/" + o.number() + "/shippable")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/admin/orders/SP-2026-9999999/shippable").with(user(owner))).andExpect(status().isNotFound());
+    }
+
+    private CustomerOrder customerPaidOrder() throws Exception {
+        String email = "trk-" + UUID.randomUUID() + "@example.com";
+        MvcResult reg = mvc.perform(post("/api/v1/auth/register").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("""
+            {"email":"%s","password":"uzun-bir-parola-123","firstName":"Ayşe","lastName":"Yılmaz",
+             "termsAccepted":true,"termsVersion":"draft-1","marketingConsent":false}""".formatted(email))).andExpect(status().isCreated()).andReturn();
+        var session = reg.getResponse().getCookie("CUSTOMER_SESSION");
+        String addressId = body(mvc.perform(post("/api/v1/me/addresses").with(csrf()).cookie(session).contentType(MediaType.APPLICATION_JSON).content("""
+            {"label":"Ev","recipientName":"Ayşe Yılmaz","phone":"0532 123 45 67","province":"İstanbul","district":"Kadıköy",
+             "addressLine":"Moda Cad. No:1 D:2","postalCode":"34710","makeDefault":false}""")).andExpect(status().isCreated()).andReturn()).get("id").asText();
+        mvc.perform(post("/api/v1/cart/items").with(csrf()).cookie(session).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"variantId\":\"" + variant(50, 10000) + "\",\"quantity\":1}")).andExpect(status().isOk());
+        String sessionId = body(mvc.perform(post(SESSIONS).with(csrf()).cookie(session).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"savedAddressId\":\"" + addressId + "\"" + CONSENT + "}")).andExpect(status().isCreated()).andReturn()).get("id").asText();
+        var order = body(mvc.perform(post(SESSIONS + "/" + sessionId + "/confirm").with(csrf()).cookie(session))
+            .andExpect(status().isCreated()).andReturn()).get("order");
+        UUID id = UUID.fromString(order.get("id").asText());
+        String number = order.get("orderNumber").asText();
+        long total = order.get("totals").get("totalMinor").asLong();
+        mvc.perform(post("/api/v1/me/orders/" + number + "/payments").with(csrf()).cookie(session).header("Idempotency-Key", key())).andExpect(status().isCreated());
+        hook(paymentEvent(evt(), com.commerce.platform.payments.domain.PaymentProvider.EventType.SUCCEEDED, paymentOf(id), total)).andExpect(status().isOk());
+        return new CustomerOrder(session, number, id, total);
+    }
+
+    private ResultActions guestShipments(Order o, String token) throws Exception {
+        return mvc.perform(post("/api/v1/orders/shipments").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"orderNumber\":\"" + o.number() + "\",\"token\":\"" + token + "\"}"));
+    }
+
+    @Test
+    void guestsSeeOnlyPublicShipmentDataAndTheTrackingNumberAppearsOnlyAfterHandOver() throws Exception {
+        Order o = paidOrder(10000, 2);
+        UUID shipment = shipmentIdFrom(ship(owner, o, orderItemId(o.id()), 2, key()).andExpect(status().isCreated()));
+
+        guestShipments(o, o.token()).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].status").value("CREATED")).andExpect(jsonPath("$[0].carrierCode").value("ARAS"))
+            .andExpect(jsonPath("$[0].trackingNumber").doesNotExist()).andExpect(jsonPath("$[0].labelUrl").doesNotExist())
+            .andExpect(jsonPath("$[0].failureCode").doesNotExist()).andExpect(jsonPath("$[0].items[0].quantity").value(2))
+            .andExpect(jsonPath("$[0].items[0].productName").isNotEmpty());
+
+        event(shipment, EventType.PICKED_UP).andExpect(status().isOk());
+        guestShipments(o, o.token()).andExpect(jsonPath("$[0].status").value("IN_TRANSIT"))
+            .andExpect(jsonPath("$[0].trackingNumber").value(trackingOf(shipment))).andExpect(jsonPath("$[0].shippedAt").exists());
+        event(shipment, EventType.DELIVERED).andExpect(status().isOk());
+        guestShipments(o, o.token()).andExpect(jsonPath("$[0].status").value("DELIVERED")).andExpect(jsonPath("$[0].deliveredAt").exists());
+    }
+
+    @Test
+    void internalShipmentStatesAndOtherOrdersAreNeverExposed() throws Exception {
+        Order cancelled = paidOrder(10000, 1);
+        UUID sh = shipmentIdFrom(ship(owner, cancelled, orderItemId(cancelled.id()), 1, key()).andExpect(status().isCreated()));
+        mvc.perform(post("/api/v1/admin/shipments/" + sh + "/cancel").with(user(owner)).with(csrf())).andExpect(status().isOk());
+        guestShipments(cancelled, cancelled.token()).andExpect(jsonPath("$.length()").value(0));
+
+        Order uncertain = paidOrder(10000, 1);
+        cargo.behaveNext(Behavior.TIMEOUT_AFTER);
+        ship(owner, uncertain, orderItemId(uncertain.id()), 1, key()).andExpect(status().isAccepted());
+        guestShipments(uncertain, uncertain.token()).andExpect(jsonPath("$.length()").value(0)); // REQUESTED gösterilmez
+
+        guestShipments(uncertain, cancelled.token()).andExpect(status().isNotFound());   // başka siparişin anahtarı
+        guestShipments(uncertain, "x".repeat(43)).andExpect(status().isNotFound());
+        mvc.perform(post("/api/v1/orders/shipments").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"orderNumber\":\"" + uncertain.number() + "\",\"token\":\"" + uncertain.token() + "\"}")).andExpect(status().isForbidden()); // CSRF yok
+    }
+
+    @Test
+    void customersSeeOnlyTheirOwnShipments() throws Exception {
+        CustomerOrder mine = customerPaidOrder();
+        CustomerOrder stranger = customerPaidOrder();
+        UUID item = orderItemId(mine.id());
+        ship(owner, new Order(mine.number(), null, mine.id(), mine.total()), item, 1, key()).andExpect(status().isCreated());
+
+        mvc.perform(get("/api/v1/me/orders/" + mine.number() + "/shipments").cookie(mine.session())).andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].status").value("CREATED"));
+        mvc.perform(get("/api/v1/me/orders/" + mine.number() + "/shipments").cookie(stranger.session())).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/me/orders/" + mine.number() + "/shipments")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/me/orders/SP-2026-9999999/shipments").cookie(mine.session())).andExpect(status().isNotFound());
     }
 
 }

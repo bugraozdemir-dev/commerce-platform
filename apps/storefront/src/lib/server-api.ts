@@ -46,3 +46,19 @@ export async function getProduct(
   cacheLife("minutes");
   return get<ProductDetailData>(`/products/${encodeURIComponent(slug)}`);
 }
+
+/** Sitemap için tüm yayındaki ürün adresleri (48'lik sayfalar; üst sınır 200 sayfa). */
+export async function getAllProductSlugs(): Promise<string[]> {
+  "use cache";
+  cacheLife("hours");
+  const slugs: string[] = [];
+  for (let page = 0; page < 200; page++) {
+    const result = await get<PageResult<ProductCardData>>(
+      `/products?size=48&sort=newest&page=${page}`,
+    );
+    if (!result) break;
+    slugs.push(...result.items.map((p) => p.slug));
+    if (page + 1 >= result.totalPages) break;
+  }
+  return slugs;
+}

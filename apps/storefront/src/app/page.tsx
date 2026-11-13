@@ -38,6 +38,22 @@ async function Newest() {
 export default function HomePage() {
   return (
     <div className="space-y-10">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify({
+            "@context": "https://schema.org",
+            "@type": "WebSite",
+            name: site.name,
+            url: site.url,
+            potentialAction: {
+              "@type": "SearchAction",
+              target: `${site.url}/urunler?q={search_term_string}`,
+              "query-input": "required name=search_term_string",
+            },
+          }).replace(/</g, "\\u003c"),
+        }}
+      />
       <section className="rounded-2xl bg-primary px-6 py-12 text-primary-foreground sm:px-12 sm:py-16">
         <h1 className="max-w-xl text-3xl font-bold tracking-tight sm:text-4xl">
           {site.tagline}
