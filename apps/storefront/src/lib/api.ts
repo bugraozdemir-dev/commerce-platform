@@ -60,3 +60,8 @@ export async function api<T>(
   }
   return data as T;
 }
+
+// Giriş/çıkıştan sonra oturum değişir; CSRF çerezini yeniden alır.
+export async function refreshCsrf(): Promise<void> {
+  await fetch("/api/v1/auth/csrf", { credentials: "same-origin" });
+}

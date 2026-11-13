@@ -59,11 +59,174 @@ export type PageResult<T> = {
   totalPages: number;
 };
 
-// Sepet yanıtının yalnızca bu ekranın kullandığı kısmı.
+export type CartLine = {
+  variantId: string;
+  productId: string;
+  productName: string;
+  productSlug: string;
+  sku: string;
+  variantName: string;
+  attributes: Record<string, string>;
+  quantity: number;
+  unitPriceMinor: number;
+  lineTotalMinor: number;
+  availableQuantity: number;
+  issue: "UNAVAILABLE" | "OUT_OF_STOCK" | "INSUFFICIENT_STOCK" | null;
+};
+
 export type Cart = {
-  items: unknown[];
+  items: CartLine[];
   itemCount: number;
   subtotalMinor: number;
   currency: string;
   hasIssues: boolean;
+};
+
+export type PostalAddress = {
+  recipientName: string;
+  phone: string;
+  province: string;
+  district: string;
+  neighborhood: string | null;
+  addressLine: string;
+  postalCode: string | null;
+};
+
+export type QuoteLine = {
+  variantId: string;
+  productName: string;
+  productSlug: string;
+  variantName: string;
+  quantity: number;
+  listUnitPriceMinor: number;
+  unitPriceMinor: number;
+  discountMinor: number;
+  lineTotalMinor: number;
+  issue: string | null;
+};
+
+export type ShippingOption = {
+  code: string;
+  name: string;
+  carrierCode: string;
+  feeMinor: number;
+  baseFeeMinor: number;
+  free: boolean;
+  amountToFreeMinor: number | null;
+  currency: string;
+  estimatedDaysMin: number;
+  estimatedDaysMax: number;
+};
+
+export type CouponResult = {
+  code: string;
+  status: "APPLIED" | "SUPERSEDED" | "INVALID";
+  reason: string | null;
+  message: string | null;
+};
+
+export type QuoteView = {
+  quote: {
+    lines: QuoteLine[];
+    shipping: { code: string; name: string; feeMinor: number; free: boolean };
+    totals: {
+      itemsSubtotalMinor: number;
+      discountMinor: number;
+      shippingMinor: number;
+      totalMinor: number;
+      taxIncludedMinor: number;
+      currency: string;
+    };
+    discounts: {
+      promotionId: string;
+      name: string;
+      couponCode: string | null;
+      discountMinor: number;
+    }[];
+  };
+  shippingOptions: ShippingOption[];
+  selectedShippingCode: string;
+  hasIssues: boolean;
+  coupon: CouponResult | null;
+};
+
+export type OrderItem = {
+  productName: string;
+  variantName: string;
+  quantity: number;
+  unitPriceMinor: number;
+  discountMinor: number;
+  lineTotalMinor: number;
+};
+
+export type OrderViewData = {
+  id: string;
+  orderNumber: string;
+  status: string;
+  createdAt: string;
+  contactEmail: string;
+  shippingAddress: PostalAddress;
+  items: OrderItem[];
+  shipping: {
+    name: string;
+    carrierCode: string;
+    feeMinor: number;
+    estimatedDaysMin: number;
+    estimatedDaysMax: number;
+  };
+  totals: {
+    itemsSubtotalMinor: number;
+    discountMinor: number;
+    shippingMinor: number;
+    totalMinor: number;
+    taxIncludedMinor: number;
+    currency: string;
+  };
+  discounts: {
+    name: string;
+    couponCode: string | null;
+    discountMinor: number;
+  }[];
+  paymentDeadline: string | null;
+  cancellable: boolean;
+};
+
+export type PaymentViewData = {
+  id: string;
+  status: string;
+  amountMinor: number;
+  currency: string;
+  redirectUrl: string | null;
+  failureCode: string | null;
+  retryable: boolean;
+};
+
+export type Customer = {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  emailVerified: boolean;
+};
+
+export type SavedAddress = {
+  id: string;
+  label: string;
+  recipientName: string;
+  phone: string;
+  province: string;
+  district: string;
+  neighborhood: string | null;
+  addressLine: string;
+  postalCode: string | null;
+  defaultAddress: boolean;
+};
+
+export type OrderSummaryData = {
+  orderNumber: string;
+  status: string;
+  createdAt: string;
+  totalMinor: number;
+  currency: string;
+  itemCount: number;
 };

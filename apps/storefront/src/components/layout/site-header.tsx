@@ -4,6 +4,7 @@ import { Search } from "lucide-react";
 import { CartButton } from "@/components/layout/cart-button";
 import { getCategories } from "@/lib/server-api";
 import { site } from "@/lib/site";
+import { AccountButton } from "./account-button";
 
 async function TopCategories() {
   const categories = (await getCategories()).filter((c) => c.parentId === null);
@@ -64,6 +65,7 @@ export function SiteHeader() {
           >
             <Search className="size-5" />
           </Link>
+          <AccountButton />
           <CartButton />
         </div>
       </div>

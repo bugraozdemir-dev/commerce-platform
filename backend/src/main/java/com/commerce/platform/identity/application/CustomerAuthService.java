@@ -60,6 +60,7 @@ public class CustomerAuthService {
         }
         CustomerPrincipal principal = (CustomerPrincipal) authentication.getPrincipal();
         customers.markLoginSuccess(principal.getId());
+
         startSession(authentication, request, response);
         return principal;
     }

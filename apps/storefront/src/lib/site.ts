@@ -5,4 +5,5 @@ export const site = {
   description:
     "Geniş ürün yelpazesi, KDV dahil net fiyatlar ve hızlı teslimat.",
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
+  termsVersion: process.env.NEXT_PUBLIC_TERMS_VERSION ?? "draft-1", // backend app.legal.terms-version ile aynı olmalıxs
 };
