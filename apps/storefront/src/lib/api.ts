@@ -65,3 +65,22 @@ export async function api<T>(
 export async function refreshCsrf(): Promise<void> {
   await fetch("/api/v1/auth/csrf", { credentials: "same-origin" });
 }
+
+export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
+  const res = await fetch(`/api/v1${path}`, {
+    method: "POST",
+    headers: { "X-XSRF-TOKEN": await csrfToken() },
+    credentials: "same-origin",
+    body: form,
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new ApiError(
+      res.status,
+      data?.code ?? "ERROR",
+      data?.message ?? "Beklenmeyen bir hata oluştu.",
+      data?.fieldErrors,
+    );
+  }
+  return data as T;
+}

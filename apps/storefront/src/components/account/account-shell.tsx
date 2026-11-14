@@ -7,6 +7,7 @@ const links = [
   { href: "/hesap", label: "Genel" },
   { href: "/hesap/siparisler", label: "Siparişlerim" },
   { href: "/hesap/adresler", label: "Adreslerim" },
+  { href: "/hesap/uyelikler", label: "Üyelikler" },
 ];
 
 /** Giriş gerektiren sayfaların çerçevesi. Misafire giriş bağlantısı gösterir (girişten sonra aynı sayfaya döner). */

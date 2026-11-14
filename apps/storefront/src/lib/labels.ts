@@ -30,3 +30,12 @@ export const carrierNames: Record<string, string> = {
   UPS: "UPS",
   HEPSIJET: "HepsiJET",
 };
+
+export const membershipStatusLabels: Record<string, string> = {
+  PENDING: "İnceleniyor",
+  APPROVED: "Onaylandı",
+  REJECTED: "Reddedildi",
+  REVOKED: "İptal edildi",
+  EXPIRED: "Süresi doldu",
+  WITHDRAWN: "Geri çekildi",
+};

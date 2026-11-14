@@ -239,3 +239,27 @@ export type ShipmentData = {
   deliveredAt: string | null;
   items: { productName: string; variantName: string; quantity: number }[];
 };
+
+export type GroupData = {
+  code: string;
+  name: string;
+  description: string | null;
+  validityDays: number;
+};
+
+export type MembershipData = {
+  id: string;
+  groupCode: string;
+  groupName: string;
+  status:
+    | "PENDING"
+    | "APPROVED"
+    | "REJECTED"
+    | "REVOKED"
+    | "EXPIRED"
+    | "WITHDRAWN";
+  appliedAt: string;
+  validUntil: string | null;
+  decidedAt: string | null;
+  rejectionReason: string | null;
+};

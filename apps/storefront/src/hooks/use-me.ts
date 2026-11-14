@@ -33,7 +33,14 @@ export async function onAuthChanged(
 ) {
   await refreshCsrf();
   queryClient.setQueryData(["me"], me);
-  for (const key of ["addresses", "my-orders", "order", "quote"])
+  for (const key of [
+    "addresses",
+    "my-orders",
+    "order",
+    "quote",
+    "memberships",
+    "groups",
+  ])
     queryClient.removeQueries({ queryKey: [key] });
   await queryClient.invalidateQueries({ queryKey: ["cart"] });
 }
