@@ -55,6 +55,9 @@ app:
   orders:
     number-prefix: ${ORDER_NUMBER_PREFIX:SP}   # 2-5 büyük harf
     reservation-ttl-minutes: 30
+  ratelimit:
+    enabled: ${RATE_LIMIT_ENABLED:false}
+    trust-forwarded-for: ${RATE_LIMIT_TRUST_FORWARDED_FOR:false}
   payments:
     provider: ${PAYMENT_PROVIDER:sandbox}
     return-url: ${PAYMENT_RETURN_URL:http://localhost:3000/odeme/sonuc}   # hosted checkout dönüş adresi (storefront, Faz 5)
