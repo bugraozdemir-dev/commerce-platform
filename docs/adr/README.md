@@ -31,3 +31,4 @@
 | 0027 | Gönderiler ve sandbox kargo sağlayıcısı |
 | 0028 | Müşteriye açık katalog ve görseller |
 | 0029 | Hız sınırlama |
+| 0030 | Üretim yapılandırma denetimi |

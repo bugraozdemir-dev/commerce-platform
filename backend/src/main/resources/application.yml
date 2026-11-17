@@ -58,6 +58,8 @@ app:
   ratelimit:
     enabled: ${RATE_LIMIT_ENABLED:false}
     trust-forwarded-for: ${RATE_LIMIT_TRUST_FORWARDED_FOR:false}
+  production-check:
+    ignore: ${PRODUCTION_CHECK_IGNORE:}   # virgüllü hata kimlikleri; yalnızca bilinçli istisna (staging) için
   payments:
     provider: ${PAYMENT_PROVIDER:sandbox}
     return-url: ${PAYMENT_RETURN_URL:http://localhost:3000/odeme/sonuc}   # hosted checkout dönüş adresi (storefront, Faz 5)
