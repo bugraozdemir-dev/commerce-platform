@@ -32,3 +32,4 @@
 | 0028 | Müşteriye açık katalog ve görseller |
 | 0029 | Hız sınırlama |
 | 0030 | Üretim yapılandırma denetimi |
+| 0031 | Süre dolumu temizliği ve operasyon ölçüleri |

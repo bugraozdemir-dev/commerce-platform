@@ -41,6 +41,15 @@ app:
     terms-version: ${TERMS_VERSION:draft-1}                  # YER TUTUCU: gerçek metin sürümünü hukuk onayından sonra yazın
     marketing-version: ${MARKETING_CONSENT_VERSION:draft-1}
     distance-sales-version: ${DISTANCE_SALES_VERSION:draft-1}   # YER TUTUCU: gerçek metin sürümünü hukuk onayından sonra yazın
+  cleanup:
+    enabled: true
+    cron: "0 30 3 * * *"        # her gün 03:30 (Europe/Istanbul)
+    guest-cart-grace-days: 1
+    outbox-sent-days: 30
+    outbox-dead-days: 90
+    token-days: 7
+    orphan-checkout-days: 30
+    reservation-days: 90
   mail:
     from: ${MAIL_FROM:no-reply@localhost}
   public:
